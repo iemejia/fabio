@@ -32,7 +32,7 @@ USER ubuntu
 ENV PATH="/home/ubuntu/.cargo/bin:${PATH}"
 
 # Changing the minimum invalidates the cached stable-toolchain installation.
-ARG RUST_MSRV=1.100.0
+ARG RUST_MSRV=1.100.1
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y \
     --default-toolchain stable \
     --component rustfmt,clippy \
