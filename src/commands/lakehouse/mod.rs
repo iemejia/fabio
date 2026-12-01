@@ -2245,7 +2245,7 @@ pub(super) async fn expand_remote_glob(
                 return None;
             }
             // Strip item ID prefix to get the logical path
-            let logical_path = name.strip_prefix(&prefix_with_id).unwrap_or(name);
+            let logical_path = name.trim_prefix(&prefix_with_id);
             if glob_pattern.matches_with(logical_path, match_opts) {
                 Some(logical_path.to_string())
             } else {
