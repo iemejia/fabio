@@ -101,4 +101,10 @@ One-time repo setup: **Settings → Pages → Source = "GitHub Actions"**.
   `npm run check` and `npm run build` pass; a package rename alone is not a fix.
 
 - Pin exact dependency versions in `package.json` (no `^`/`~`).
+- The RSS toolchain resolves upstream `fast-xml-parser@5.12.1`, which fixes
+  [GHSA-7cfw-w2rf-f3jc](https://github.com/advisories/GHSA-7cfw-w2rf-f3jc).
+  The forward-only attribute-scanner fix was reviewed against upstream commit
+  `4a1623bc23c011fd5ea0b72c21b00f3109688e6c`. `npm test` checks lockfile integrity,
+  RSS consumer resolution, valid XML, and both affected validation entry points
+  in a timeout-bounded subprocess.
 - Add/adjust unit tests in `scripts/*.test.mjs` when changing `scripts/*.mjs`.

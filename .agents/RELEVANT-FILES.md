@@ -1,4 +1,5 @@
 ## Relevant Files
+- `docs/scripts/xml-security.test.mjs`: integrity/resolution checks and bounded validator/parser regressions for the upstream XML attribute-scanner fix; provenance is recorded in `docs/README.md`.
 - `.github/workflows/cargo-security-updates.yml`, `scripts/cargo-security-updates.py`, `scripts/test_cargo_security_updates.py`: default-branch RustSec remediation, aggregate bot-owned PR publication and hermetic resolver/audit/license/MSRV/rollback tests; workflow and Dependabot grouping contracts are in `tests/e2e_release_security.rs`.
 - `src/datetime.rs`: shared maintained RFC 3339 time parsing/formatting; offset/legacy-cache regressions plus TDS temporal bounds tests in `tds_utils.rs` and a readonly constant-only live SELECT in `tests/e2e_warehouse.rs`.
 - `docs/scripts/glob-security.test.mjs`, `tests/e2e_release_security.rs`: reviewed picomatch security-fork resolution/integrity and bounded CVE probes; deterministic CI/local/tagged-release security gate invariants. Override provenance and removal criteria live in `docs/README.md`.
