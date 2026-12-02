@@ -7,6 +7,37 @@ use serial_test::serial;
 use wiremock::matchers::{body_json, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn capacity_list_preserves_azure_resource_id() {
+    let server = MockServer::start().await;
+    let capacity_id = "96f3f0ff-4fe2-4712-b61b-05a456ba9357";
+    let azure_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/example-rg/providers/Microsoft.Fabric/capacities/example-capacity";
+    Mock::given(method("GET"))
+        .and(path("/capacities"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "value": [{
+                "id": capacity_id,
+                "displayName": "Example capacity",
+                "sku": "F4",
+                "region": "West Central US",
+                "state": "Active",
+                "azureResourceId": azure_resource_id
+            }]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let output = mock_fabio(&server)
+        .args(["capacity", "list"])
+        .assert()
+        .success();
+    assert_eq!(
+        parse_json(&output)["data"][0]["azureResourceId"],
+        azure_resource_id
+    );
+}
+
 #[test]
 fn capacity_name_check_is_readonly_despite_using_post() {
     let runtime = tokio::runtime::Runtime::new().unwrap();

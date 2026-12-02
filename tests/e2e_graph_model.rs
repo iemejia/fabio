@@ -4,6 +4,8 @@ mod common;
 
 use common::{TestConfig, extract_data, fabio, parse_json};
 use serial_test::serial;
+use wiremock::matchers::{method, path, query_param};
+use wiremock::{Mock, MockServer, ResponseTemplate};
 
 /// Extract the JSON error envelope from stderr, tolerating a leading
 /// `[timing]` diagnostics line (emitted whenever the command is not `--quiet`).
@@ -15,6 +17,38 @@ fn stderr_error_json(assert: &assert_cmd::assert::Assert) -> serde_json::Value {
         }
     }
     panic!("No JSON error found in stderr: {stderr}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn graph_model_refresh_accepts_async_only_response() {
+    let server = MockServer::start().await;
+    let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+    let graph_model = "bbbbbbbb-1111-2222-3333-444444444444";
+    Mock::given(method("POST"))
+        .and(path(format!(
+            "/workspaces/{workspace}/graphModels/{graph_model}/jobs/instances"
+        )))
+        .and(query_param("jobType", "RefreshGraph"))
+        .respond_with(ResponseTemplate::new(202))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let output = common::mock_fabio(&server)
+        .args([
+            "graph-model",
+            "refresh-graph",
+            "--workspace",
+            workspace,
+            "--id",
+            graph_model,
+        ])
+        .assert()
+        .success();
+    assert_eq!(
+        parse_json(&output)["data"],
+        serde_json::json!({"id": graph_model, "status": "refresh_triggered"})
+    );
 }
 
 #[test]

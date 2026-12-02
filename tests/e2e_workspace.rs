@@ -1058,6 +1058,38 @@ fn workspace_get_dataset_storage_format() {
 // workspace get-onelake-settings
 // ===========================================================================
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn workspace_get_onelake_settings_preserves_boolean_access_time_tracking() {
+    let server = MockServer::start().await;
+    let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+    Mock::given(method("GET"))
+        .and(path(format!("/workspaces/{workspace}/onelake/settings")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "lifecycle": {
+                "defaultTier": "Cool",
+                "policy": "Active",
+                "accessTimeTracking": true
+            }
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let output = common::mock_fabio(&server)
+        .args([
+            "workspace",
+            "get-onelake-settings",
+            "--workspace",
+            workspace,
+        ])
+        .assert()
+        .success();
+    assert_eq!(
+        parse_json(&output)["data"]["lifecycle"]["accessTimeTracking"],
+        true
+    );
+}
+
 #[test]
 #[ignore = "requires live Fabric tenant"]
 #[serial]
@@ -1147,16 +1179,12 @@ fn workspace_modify_access_time_tracking_live_roundtrip() {
     let json = parse_json(&settings);
     let current = extract_data(&json)
         .pointer("/lifecycle/accessTimeTracking")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("Disabled");
-    let changed = if current == "Enabled" {
-        "Disabled"
-    } else {
-        "Enabled"
-    };
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    let changed = if current { "Disabled" } else { "Enabled" };
     let _restore = AccessTimeTrackingRestore {
         workspace: cfg.source_workspace.clone(),
-        status: current.to_string(),
+        status: if current { "Enabled" } else { "Disabled" }.to_string(),
     };
 
     fabio()
@@ -1184,8 +1212,8 @@ fn workspace_modify_access_time_tracking_live_roundtrip() {
     assert_eq!(
         extract_data(&json)
             .pointer("/lifecycle/accessTimeTracking")
-            .and_then(serde_json::Value::as_str),
-        Some(changed)
+            .and_then(serde_json::Value::as_bool),
+        Some(!current)
     );
 }
 
