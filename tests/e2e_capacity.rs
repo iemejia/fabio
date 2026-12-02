@@ -38,6 +38,99 @@ async fn capacity_list_preserves_azure_resource_id() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn capacity_list_table_handles_present_and_missing_azure_resource_ids() {
+    let server = MockServer::start().await;
+    let azure_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/example-rg/providers/Microsoft.Fabric/capacities/example-capacity";
+    Mock::given(method("GET"))
+        .and(path("/capacities"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "value": [
+                {
+                    "id": "aaaaaaaa-1111-2222-3333-444444444444",
+                    "displayName": "Azure capacity",
+                    "sku": "F4",
+                    "azureResourceId": azure_resource_id
+                },
+                {
+                    "id": "bbbbbbbb-1111-2222-3333-444444444444",
+                    "displayName": "Trial capacity",
+                    "sku": "FTL64"
+                }
+            ]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let output = mock_fabio(&server)
+        .args(["capacity", "list", "--output", "table"])
+        .assert()
+        .success();
+    let table = String::from_utf8_lossy(&output.get_output().stdout);
+    assert!(table.contains("AZURE RESOURCE ID"));
+    assert!(table.contains(azure_resource_id));
+    assert!(table.contains("Trial capacity"));
+}
+
+#[test]
+#[ignore = "requires live Fabric tenant with an Azure-backed capacity"]
+fn capacity_azure_resource_id_live_list_show_and_table() {
+    let listed = fabio()
+        .args([
+            "--wrap-untrusted",
+            "--readonly",
+            "capacity",
+            "list",
+            "--limit",
+            "50",
+        ])
+        .assert()
+        .success();
+    let list_json = parse_json(&listed);
+    let capacities = list_json["data"].as_array().expect("capacity array");
+    let capacity = capacities
+        .iter()
+        .find(|capacity| capacity["azureResourceId"].is_string())
+        .expect("an accessible Azure-backed capacity must expose azureResourceId");
+    let resource_id = capacity["azureResourceId"].as_str().unwrap();
+    assert!(resource_id.starts_with("/subscriptions/"));
+    assert!(resource_id.contains("/providers/Microsoft.Fabric/capacities/"));
+
+    let shown = fabio()
+        .args([
+            "--wrap-untrusted",
+            "--readonly",
+            "capacity",
+            "show",
+            "--id",
+            capacity["id"].as_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    // Keep live ARM identifiers out of assertion failure messages.
+    let consistent_resource_id =
+        parse_json(&shown)["data"]["azureResourceId"] == capacity["azureResourceId"];
+    assert!(consistent_resource_id, "list/show resource IDs must agree");
+
+    let rendered = fabio()
+        .args([
+            "--wrap-untrusted",
+            "--readonly",
+            "capacity",
+            "list",
+            "--limit",
+            "50",
+            "--output",
+            "table",
+        ])
+        .assert()
+        .success();
+    let table = String::from_utf8_lossy(&rendered.get_output().stdout);
+    assert!(table.contains("AZURE RESOURCE ID"));
+    assert!(table.contains(resource_id));
+}
+
 #[test]
 fn capacity_name_check_is_readonly_despite_using_post() {
     let runtime = tokio::runtime::Runtime::new().unwrap();

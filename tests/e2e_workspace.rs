@@ -5,7 +5,7 @@ mod common;
 use common::{TestConfig, extract_count, extract_data, fabio, parse_json, unique_name};
 use predicates::prelude::*;
 use serial_test::serial;
-use wiremock::matchers::{method, path, query_param};
+use wiremock::matchers::{body_json, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1060,34 +1060,74 @@ fn workspace_get_dataset_storage_format() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn workspace_get_onelake_settings_preserves_boolean_access_time_tracking() {
+    for enabled in [true, false] {
+        let server = MockServer::start().await;
+        let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+        Mock::given(method("GET"))
+            .and(path(format!("/workspaces/{workspace}/onelake/settings")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "lifecycle": {
+                    "defaultTier": "Cool",
+                    "policy": "Active",
+                    "accessTimeTracking": enabled
+                }
+            })))
+            .expect(2)
+            .mount(&server)
+            .await;
+
+        for projection in [false, true] {
+            let mut command = common::mock_fabio(&server);
+            command.args([
+                "workspace",
+                "get-onelake-settings",
+                "--workspace",
+                workspace,
+            ]);
+            if projection {
+                command.args(["--query", "lifecycle.accessTimeTracking"]);
+            }
+            let output = command.assert().success();
+            let json = parse_json(&output);
+            let actual = if projection {
+                &json["data"]
+            } else {
+                &json["data"]["lifecycle"]["accessTimeTracking"]
+            };
+            assert_eq!(actual, &serde_json::json!(enabled));
+        }
+        server.verify().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn workspace_modify_access_time_tracking_keeps_status_request_enum() {
     let server = MockServer::start().await;
     let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
-    Mock::given(method("GET"))
-        .and(path(format!("/workspaces/{workspace}/onelake/settings")))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "lifecycle": {
-                "defaultTier": "Cool",
-                "policy": "Active",
-                "accessTimeTracking": true
-            }
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
+    for status in ["Enabled", "Disabled"] {
+        Mock::given(method("POST"))
+            .and(path(format!(
+                "/workspaces/{workspace}/onelake/settings/modifyAccessTimeTracking"
+            )))
+            .and(body_json(serde_json::json!({"status": status})))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(1)
+            .mount(&server)
+            .await;
 
-    let output = common::mock_fabio(&server)
-        .args([
-            "workspace",
-            "get-onelake-settings",
-            "--workspace",
-            workspace,
-        ])
-        .assert()
-        .success();
-    assert_eq!(
-        parse_json(&output)["data"]["lifecycle"]["accessTimeTracking"],
-        true
-    );
+        let output = common::mock_fabio(&server)
+            .args([
+                "workspace",
+                "modify-access-time-tracking",
+                "--workspace",
+                workspace,
+                "--status",
+                status,
+            ])
+            .assert()
+            .success();
+        assert_eq!(parse_json(&output)["data"]["status"], "updated");
+    }
 }
 
 #[test]
@@ -1097,6 +1137,8 @@ fn workspace_get_onelake_settings() {
     let cfg = TestConfig::from_env();
     let assert = fabio()
         .args([
+            "--wrap-untrusted",
+            "--readonly",
             "workspace",
             "get-onelake-settings",
             "--workspace",
@@ -1107,10 +1149,11 @@ fn workspace_get_onelake_settings() {
 
     let json = parse_json(&assert);
     let data = extract_data(&json);
-    // Should have tier information
+    assert!(data.is_object(), "expected OneLake settings object");
     assert!(
-        data.get("defaultTier").is_some() || data.get("tier").is_some() || data.is_object(),
-        "expected OneLake settings object"
+        data.pointer("/lifecycle/accessTimeTracking")
+            .is_some_and(serde_json::Value::is_boolean),
+        "expected boolean OneLake lifecycle.accessTimeTracking"
     );
 }
 
@@ -1149,26 +1192,47 @@ fn workspace_modify_access_time_tracking_live_roundtrip() {
     struct AccessTimeTrackingRestore {
         workspace: String,
         status: String,
+        attempted: bool,
+    }
+
+    impl AccessTimeTrackingRestore {
+        fn command(&self) -> assert_cmd::Command {
+            let mut command = fabio();
+            command.args([
+                "--wrap-untrusted",
+                "workspace",
+                "modify-access-time-tracking",
+                "--workspace",
+                &self.workspace,
+                "--status",
+                &self.status,
+            ]);
+            command
+        }
+
+        fn restore(mut self) {
+            self.attempted = true;
+            self.command().assert().success();
+        }
     }
 
     impl Drop for AccessTimeTrackingRestore {
         fn drop(&mut self) {
-            let _ = fabio()
-                .args([
-                    "workspace",
-                    "modify-access-time-tracking",
-                    "--workspace",
-                    &self.workspace,
-                    "--status",
-                    &self.status,
-                ])
-                .assert();
+            if !self.attempted
+                && !self
+                    .command()
+                    .output()
+                    .is_ok_and(|output| output.status.success())
+            {
+                eprintln!("Warning: failed to restore test workspace access-time tracking");
+            }
         }
     }
 
     let cfg = TestConfig::from_env();
     let settings = fabio()
         .args([
+            "--wrap-untrusted",
             "workspace",
             "get-onelake-settings",
             "--workspace",
@@ -1180,15 +1244,17 @@ fn workspace_modify_access_time_tracking_live_roundtrip() {
     let current = extract_data(&json)
         .pointer("/lifecycle/accessTimeTracking")
         .and_then(serde_json::Value::as_bool)
-        .unwrap_or(false);
+        .expect("refusing to mutate access-time tracking without a known boolean initial state");
     let changed = if current { "Disabled" } else { "Enabled" };
-    let _restore = AccessTimeTrackingRestore {
+    let restore = AccessTimeTrackingRestore {
         workspace: cfg.source_workspace.clone(),
         status: if current { "Enabled" } else { "Disabled" }.to_string(),
+        attempted: false,
     };
 
     fabio()
         .args([
+            "--wrap-untrusted",
             "workspace",
             "modify-access-time-tracking",
             "--workspace",
@@ -1201,6 +1267,7 @@ fn workspace_modify_access_time_tracking_live_roundtrip() {
 
     let updated = fabio()
         .args([
+            "--wrap-untrusted",
             "workspace",
             "get-onelake-settings",
             "--workspace",
@@ -1214,6 +1281,25 @@ fn workspace_modify_access_time_tracking_live_roundtrip() {
             .pointer("/lifecycle/accessTimeTracking")
             .and_then(serde_json::Value::as_bool),
         Some(!current)
+    );
+
+    restore.restore();
+    let restored = fabio()
+        .args([
+            "--wrap-untrusted",
+            "--readonly",
+            "workspace",
+            "get-onelake-settings",
+            "--workspace",
+            &cfg.source_workspace,
+        ])
+        .assert()
+        .success();
+    assert_eq!(
+        extract_data(&parse_json(&restored))
+            .pointer("/lifecycle/accessTimeTracking")
+            .and_then(serde_json::Value::as_bool),
+        Some(current)
     );
 }
 

@@ -5316,15 +5316,18 @@ mod tests {
 
         #[tokio::test]
         async fn success_empty_body_returns_null() {
-            let server = MockServer::start().await;
-            Mock::given(method("GET"))
-                .respond_with(ResponseTemplate::new(200).set_body_string(""))
-                .mount(&server)
-                .await;
+            for status in [200, 202, 204] {
+                let server = MockServer::start().await;
+                Mock::given(method("GET"))
+                    .respond_with(ResponseTemplate::new(status).set_body_string(""))
+                    .expect(1)
+                    .mount(&server)
+                    .await;
 
-            let resp = get_response(&server).await;
-            let result = handle_response(resp).await.unwrap();
-            assert_eq!(result, Value::Null);
+                let resp = get_response(&server).await;
+                let result = handle_response(resp).await.unwrap();
+                assert_eq!(result, Value::Null, "HTTP {status}");
+            }
         }
 
         #[tokio::test]

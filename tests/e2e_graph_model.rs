@@ -51,6 +51,92 @@ async fn graph_model_refresh_accepts_async_only_response() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn graph_model_refresh_wait_observes_terminal_status_after_accepted_response() {
+    let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+    let graph_model = "bbbbbbbb-1111-2222-3333-444444444444";
+    for terminal_status in ["Completed", "Failed"] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(format!(
+                "/workspaces/{workspace}/graphModels/{graph_model}/jobs/instances"
+            )))
+            .and(query_param("jobType", "RefreshGraph"))
+            .respond_with(ResponseTemplate::new(202))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/workspaces/{workspace}/graphModels/{graph_model}"
+            )))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "id": graph_model,
+                "properties": {
+                    "lastDataLoadingStatus": {"status": terminal_status},
+                    "queryReadiness": "Ready"
+                }
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let output = common::mock_fabio(&server)
+            .args([
+                "graph-model",
+                "refresh-graph",
+                "--workspace",
+                workspace,
+                "--id",
+                graph_model,
+                "--wait",
+                "--timeout",
+                "15",
+            ])
+            .timeout(std::time::Duration::from_secs(30))
+            .assert();
+        if terminal_status == "Completed" {
+            let output = output.success();
+            assert_eq!(parse_json(&output)["data"]["status"], "Completed");
+            assert_eq!(parse_json(&output)["data"]["queryReadiness"], "Ready");
+        } else {
+            let output = output.failure();
+            assert_eq!(stderr_error_json(&output)["error"]["code"], "API_ERROR");
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn graph_model_refresh_forbidden_is_not_reported_as_accepted() {
+    let server = MockServer::start().await;
+    let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+    let graph_model = "bbbbbbbb-1111-2222-3333-444444444444";
+    Mock::given(method("POST"))
+        .and(path(format!(
+            "/workspaces/{workspace}/graphModels/{graph_model}/jobs/instances"
+        )))
+        .respond_with(ResponseTemplate::new(403).set_body_json(serde_json::json!({
+            "errorCode": "InsufficientPrivileges",
+            "message": "Caller cannot refresh this graph."
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let output = common::mock_fabio(&server)
+        .args([
+            "graph-model",
+            "refresh-graph",
+            "--workspace",
+            workspace,
+            "--id",
+            graph_model,
+        ])
+        .assert()
+        .failure();
+    assert_eq!(stderr_error_json(&output)["error"]["code"], "FORBIDDEN");
+    assert_eq!(output.get_output().stdout.len(), 0);
+}
+
 #[test]
 #[ignore = "requires live Fabric tenant"]
 #[serial]
@@ -356,36 +442,12 @@ fn graph_model_get_definition() {
 #[serial]
 fn graph_model_refresh_graph() {
     let cfg = TestConfig::from_env();
-    let name = common::unique_name("gm_refresh");
-
-    // Create
-    let assert = fabio()
-        .args([
-            "graph-model",
-            "create",
-            "--workspace",
-            &cfg.dest_workspace,
-            "--name",
-            &name,
-        ])
-        .timeout(std::time::Duration::from_mins(2))
-        .assert()
-        .success();
-
-    let json = parse_json(&assert);
-    let data = extract_data(&json);
-    let gm_id = data["id"].as_str().unwrap().to_string();
+    let fixture =
+        common::ScopedTestItem::create_in(&cfg.dest_workspace, "graph-model", "gm_refresh");
 
     // Refresh (no --wait, just trigger)
-    let assert = fabio()
-        .args([
-            "graph-model",
-            "refresh-graph",
-            "--workspace",
-            &cfg.dest_workspace,
-            "--id",
-            &gm_id,
-        ])
+    let assert = fixture
+        .command("refresh-graph")
         .timeout(std::time::Duration::from_mins(1))
         .assert()
         .success();
@@ -394,38 +456,14 @@ fn graph_model_refresh_graph() {
     let data = extract_data(&json);
     assert_eq!(data["status"], "refresh_triggered");
 
-    // Wait a moment and check status
-    std::thread::sleep(std::time::Duration::from_secs(5));
-
-    let assert = fabio()
-        .args([
-            "graph-model",
-            "show",
-            "--workspace",
-            &cfg.dest_workspace,
-            "--id",
-            &gm_id,
-        ])
-        .assert()
-        .success();
+    let assert = fixture.command("show").assert().success();
 
     let json = parse_json(&assert);
     let data = extract_data(&json);
     // lastDataLoadingStatus should exist after refresh is triggered
     assert!(data["properties"]["lastDataLoadingStatus"].is_object());
 
-    // Cleanup
-    fabio()
-        .args([
-            "graph-model",
-            "delete",
-            "--workspace",
-            &cfg.dest_workspace,
-            "--id",
-            &gm_id,
-        ])
-        .assert()
-        .success();
+    fixture.cleanup();
 }
 
 #[test]
@@ -514,16 +552,13 @@ fn graph_model_dry_run_create() {
 }
 
 #[test]
-#[ignore = "requires live Fabric tenant"]
-#[serial]
 fn graph_model_dry_run_refresh() {
-    let cfg = TestConfig::from_env();
     let assert = fabio()
         .args([
             "graph-model",
             "refresh-graph",
             "--workspace",
-            &cfg.source_workspace,
+            "aaaaaaaa-1111-2222-3333-444444444444",
             "--id",
             "00000000-0000-0000-0000-000000000000",
             "--dry-run",

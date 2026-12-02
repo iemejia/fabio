@@ -18,6 +18,20 @@ tested independently because valid 50-UUID batches cannot reach it. Thin HTTP
 wrappers remain covered by the per-group mocked CLI tests instead of duplicating
 their implementation in unit mocks.
 
+The December 2026 platform contract regressions run with
+`cargo test --test e2e_capacity --test e2e_workspace --test e2e_graph_model`.
+They cover capacity ARM IDs in JSON/table output (including an absent optional
+ID), boolean OneLake settings and projections, the unchanged `Enabled`/`Disabled`
+mutation body, and empty HTTP 202 graph refresh responses with completion/failure
+observation. Unit tests cover the published example queries and empty success
+response parsing. The opt-in `capacity_azure_resource_id_live_list_show_and_table`
+test makes only read-only requests. `workspace_get_onelake_settings` requires a
+boolean response; `workspace_modify_access_time_tracking_live_roundtrip` refuses
+to mutate without a known initial value and verifies restoration explicitly.
+The live `graph_model_refresh_graph` test creates and cleans up its own graph;
+acceptance of that refresh is not proof of successful graph loading, which can
+require portal initialization.
+
 Local receipt durability is tested without tenant access: `cargo test --bin fabio
 commands::jobs::` checks strict parsing, legacy/extension-field compatibility,
 read/write failures and stable locking. Test-only subprocesses exit abruptly on

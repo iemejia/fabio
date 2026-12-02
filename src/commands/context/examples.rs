@@ -580,6 +580,44 @@ mod tests {
     use super::*;
 
     #[test]
+    fn capacity_resource_id_example_query_matches_the_payload() {
+        let example: Value =
+            serde_json::from_str(find_entry(OUTPUT_EXAMPLES, "capacity/list").unwrap()).unwrap();
+        let entry = example["query_examples"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["query"].as_str().unwrap().contains("azureResourceId"))
+            .expect("capacity example must teach ARM resource ID projection");
+        let query = entry["query"].as_str().unwrap();
+        assert!(output::validate_query(query).is_none());
+        assert_eq!(
+            output::apply_query(&example["response"]["data"], query),
+            example["response"]["data"][0]["azureResourceId"]
+        );
+        assert!(example["response"]["data"][0]["azureResourceId"].is_string());
+    }
+
+    #[test]
+    fn onelake_tracking_example_queries_preserve_boolean_values() {
+        let example: Value = serde_json::from_str(
+            find_entry(OUTPUT_EXAMPLES, "workspace/getonelakesettings").unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            example["response"]["data"]["lifecycle"]["accessTimeTracking"],
+            true
+        );
+        let query = example["query_examples"][0]["query"].as_str().unwrap();
+        assert!(output::validate_query(query).is_none());
+        for enabled in [true, false] {
+            let mut data = example["response"]["data"].clone();
+            data["lifecycle"]["accessTimeTracking"] = json!(enabled);
+            assert_eq!(output::apply_query(&data, query), json!(enabled));
+        }
+    }
+
+    #[test]
     fn pool_activation_queries_match_the_example_payload() {
         let example: Value = serde_json::from_str(
             find_entry(OUTPUT_EXAMPLES, "environment/showpoolactivation").unwrap(),
