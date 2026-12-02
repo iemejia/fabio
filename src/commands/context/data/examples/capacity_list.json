@@ -8,21 +8,24 @@
         "displayName": "AnalyticsProd",
         "sku": "F64",
         "region": "westeurope",
-        "state": "Active"
+        "state": "Active",
+        "azureResourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/example-rg/providers/Microsoft.Fabric/capacities/analytics-prod"
       },
       {
         "id": "a0b1c2d3-e4f5-6789-abcd-0123456789ab",
         "displayName": "DevCapacity",
         "sku": "F2",
         "region": "westeurope",
-        "state": "Active"
+        "state": "Active",
+        "azureResourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/example-rg/providers/Microsoft.Fabric/capacities/dev-capacity"
       },
       {
         "id": "b1c2d3e4-f5a6-7890-bcde-1234567890ab",
         "displayName": "SuspendedCap",
         "sku": "F4",
         "region": "northeurope",
-        "state": "Inactive"
+        "state": "Inactive",
+        "azureResourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/example-rg/providers/Microsoft.Fabric/capacities/suspended-capacity"
       }
     ],
     "count": 3
@@ -31,6 +34,7 @@
   "query_examples": [
     {"query": "[?state=='Active'].displayName", "description": "Active capacities only."},
     {"query": "[?sku=='F64'].id | [0]", "description": "ID of the F64 capacity."},
+    {"query": "[?sku=='F64'].azureResourceId | [0]", "description": "Fully qualified Azure Resource Manager ID of the F64 capacity."},
     {"query": "[?region=='westeurope'] | length(@)", "description": "Count capacities in West Europe."},
     {"query": "[].{name: displayName, sku: sku, state: state}", "description": "Summary table of all capacities."}
   ]

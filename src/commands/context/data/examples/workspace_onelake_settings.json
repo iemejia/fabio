@@ -6,11 +6,11 @@
       "lifecycle": {
         "defaultTier": "Cool",
         "policy": "Active",
-        "accessTimeTracking": "Enabled"
+        "accessTimeTracking": true
       }
     }
   },
-  "notes": "When accessTimeTracking is Enabled, reads and writes update LastAccessTime. Metadata-only property, metadata, and tag operations do not.",
+  "notes": "accessTimeTracking is a read-only boolean. When true, reads and writes update LastAccessTime. When false, LastAccessTime is not updated and lifecycle policies are unchanged.",
   "query_examples": [
     {
       "query": "lifecycle.accessTimeTracking",

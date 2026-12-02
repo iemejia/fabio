@@ -581,8 +581,15 @@ async fn list(cli: &Cli, client: &FabricClient) -> Result<()> {
     output::render_list_with_token(
         cli,
         &resp.items,
-        &["displayName", "id", "sku", "region", "state"],
-        &["NAME", "ID", "SKU", "REGION", "STATE"],
+        &[
+            "displayName",
+            "id",
+            "sku",
+            "region",
+            "state",
+            "azureResourceId",
+        ],
+        &["NAME", "ID", "SKU", "REGION", "STATE", "AZURE RESOURCE ID"],
         "id",
         resp.continuation_token.as_deref(),
     );
