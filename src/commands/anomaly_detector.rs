@@ -12,14 +12,14 @@ use crate::output;
     after_help = "For complete flag reference, run: fabio context agent\nReturns machine-readable JSON schema of all commands, flags, and types."
 )]
 pub enum AnomalyDetectorCommand {
-    /// List anomaly detectors in a workspace
+    /// List anomaly detectors (service retires in January 2027)
     #[command(display_order = 1)]
     List {
         /// Workspace ID
         #[arg(short, long, env = "FABIO_WORKSPACE")]
         workspace: String,
     },
-    /// Show details of an anomaly detector
+    /// Show an anomaly detector (unsupported after service retirement)
     #[command(display_order = 2)]
     Show {
         /// Workspace ID
@@ -30,7 +30,7 @@ pub enum AnomalyDetectorCommand {
         #[arg(long)]
         id: String,
     },
-    /// Create a new anomaly detector
+    /// Create an anomaly detector (deprecated; the service may reject this operation)
     #[command(display_order = 3)]
     Create {
         /// Workspace ID
@@ -49,7 +49,7 @@ pub enum AnomalyDetectorCommand {
         #[arg(long)]
         sensitivity_label: Option<String>,
     },
-    /// Update anomaly detector properties (name and/or description)
+    /// Update anomaly detector metadata (definition updates are deprecated)
     #[command(display_order = 4)]
     Update {
         /// Workspace ID
@@ -68,7 +68,7 @@ pub enum AnomalyDetectorCommand {
         #[arg(long)]
         description: Option<String>,
     },
-    /// Delete an anomaly detector
+    /// Delete an anomaly detector before the service removes remaining items
     #[command(display_order = 5)]
     Delete {
         /// Workspace ID
@@ -83,7 +83,7 @@ pub enum AnomalyDetectorCommand {
         #[arg(long)]
         hard_delete: bool,
     },
-    /// Get the definition of an anomaly detector
+    /// Get a definition (deprecated; may return `OperationNotSupportedForItem`)
     #[command(display_order = 6)]
     GetDefinition {
         /// Workspace ID
@@ -98,7 +98,7 @@ pub enum AnomalyDetectorCommand {
         #[arg(long)]
         decode: bool,
     },
-    /// Update the definition of an anomaly detector
+    /// Update a definition (deprecated; may return `OperationNotSupportedForItem`)
     #[command(display_order = 7)]
     UpdateDefinition {
         /// Workspace ID

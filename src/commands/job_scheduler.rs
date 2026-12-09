@@ -164,8 +164,10 @@ pub enum JobSchedulerCommand {
         #[arg(long, default_value_t = true)]
         enabled: bool,
 
-        /// Schedule `configuration` object as JSON. Required fields: `type`
-        /// (Cron|Daily|Weekly|Monthly), `startDateTime`, `endDateTime`,
+        /// Schedule `configuration` object as JSON. `startDateTime` and
+        /// `endDateTime` are wall-clock values in `localTimeZoneId`; use
+        /// `YYYY-MM-DDTHH:mm:ss` without `Z` or a UTC offset. Required fields:
+        /// `type` (Cron|Daily|Weekly|Monthly), `startDateTime`, `endDateTime`,
         /// `localTimeZoneId`; plus per-type: Cron→`interval`, Daily→`times[]`,
         /// Weekly→`times[]`+`weekdays[]`. Example:
         /// '{"type":"Cron","startDateTime":"2026-01-01T00:00:00","endDateTime":"2026-12-31T23:59:00","localTimeZoneId":"UTC","interval":10}'
@@ -195,7 +197,8 @@ pub enum JobSchedulerCommand {
         #[arg(long)]
         enabled: Option<bool>,
 
-        /// Updated schedule configuration as JSON
+        /// Updated schedule configuration as JSON; date-times are wall-clock
+        /// values in `localTimeZoneId` without `Z` or a UTC offset
         #[arg(long)]
         config: Option<String>,
     },

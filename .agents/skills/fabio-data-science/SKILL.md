@@ -16,7 +16,7 @@ license: MIT
 - Reading MLflow run data of an experiment (list-runs with --filter/--order-by, get-run, get-metric-history) to compare runs and inspect logged metrics.
 - Registering ML models and managing versions (list-versions, get-version, activate-version, deactivate-version).
 - Serving/scoring: get-endpoint/update-endpoint, score and score-version for batch inference.
-- Creating and configuring anomaly detectors (get-definition/update-definition).
+- Inventorying or cleaning up existing anomaly detectors during their retirement window; creation and definition operations are deprecated.
 
 ## When NOT to use (route elsewhere)
 - Writing the training code itself (notebooks/Spark) -> use fabio-data-engineering.
@@ -69,19 +69,19 @@ Manage anomaly detectors
 
 | Command | Mutates | Description |
 |---|---|---|
-| `fabio anomaly-detector create` | yes | Create a new anomaly detector |
-| `fabio anomaly-detector delete` | yes | Delete an anomaly detector |
-| `fabio anomaly-detector get-definition` | no | Get the definition of an anomaly detector |
-| `fabio anomaly-detector list` | no | List anomaly detectors in a workspace |
-| `fabio anomaly-detector show` | no | Show details of an anomaly detector |
-| `fabio anomaly-detector update` | yes | Update anomaly detector properties (name and/or description) |
-| `fabio anomaly-detector update-definition` | yes | Update the definition of an anomaly detector |
+| `fabio anomaly-detector create` | yes | Create an anomaly detector (deprecated; the service may reject this operation) |
+| `fabio anomaly-detector delete` | yes | Delete an anomaly detector before the service removes remaining items |
+| `fabio anomaly-detector get-definition` | no | Get a definition (deprecated; may return OperationNotSupportedForItem) |
+| `fabio anomaly-detector list` | no | List anomaly detectors (service retires in January 2027) |
+| `fabio anomaly-detector show` | no | Show an anomaly detector (unsupported after service retirement) |
+| `fabio anomaly-detector update` | yes | Update anomaly detector metadata (definition updates are deprecated) |
+| `fabio anomaly-detector update-definition` | yes | Update a definition (deprecated; may return OperationNotSupportedForItem) |
 
 ## Must / Prefer / Avoid
 ### MUST
 - Create/select an ML experiment to track runs before registering a model from the best run.
 - Reference a specific model version for reproducible scoring (score-version), not just the active alias.
-- Author anomaly-detector logic via its definition (get-definition/update-definition).
+- Treat anomaly-detector create/get-definition/update-definition as deprecated operations that the service may reject; do not design new workloads around them.
 
 ### PREFER
 - Experiment tracking (ml-experiment) over ad-hoc metric logging so runs are comparable.
@@ -96,7 +96,7 @@ Manage anomaly detectors
 ## Key gotchas
 - ML models are versioned: a model item holds multiple versions; activate-version sets the serving alias while list-versions/get-version address specific ones.
 - Scoring has two forms: score (active version) and score-version (a pinned version); endpoints are managed separately (get-endpoint/update-endpoint).
-- Anomaly detectors carry their logic in a definition part (base64) — edit via update-definition, not plain flags.
+- Microsoft Fabric Anomaly Detection was deprecated in December 2026 and retires in January 2027. Creation and definition operations may return ADPublicApiOperationDisabled, UnsupportedItemType, or OperationNotSupportedForItem; existing scheduled detectors are only intended to run until retirement.
 - ml-experiment {list-runs,get-run,get-metric-history} read the per-workspace Fabric-hosted MLflow tracking server (the experiment item GUID is the MLflow experiment_id) — NOT the Fabric item API; --filter/--order-by take MLflow expressions.
 - TWO kinds of model versions: 'ml-model list-registry-versions'/'get-registry-version' read the MLflow model REGISTRY (the TRAINED versions, keyed by the model's DISPLAY NAME) — distinct from 'list-versions'/'get-version' which are the serving-ENDPOINT versions. Use the registry commands to discover trained versions after the register/version-model tutorial step.
 
@@ -106,7 +106,7 @@ Manage anomaly detectors
 | Scoring returns unexpected results after a retrain | The active version changed; pin with score-version <id>, or confirm which version is active via list-versions. |
 | Model endpoint not responding | Check get-endpoint; the serving endpoint is managed separately from version activation. |
 | Runs are hard to compare | Group them under an ml-experiment and log metrics per run rather than ad-hoc. |
-| Anomaly detector changes ignored | Edit its definition via update-definition (base64 part); metadata-only update does not change logic. |
+| Anomaly detector create or definition operation fails | The service is being retired. Do not retry blindly: ADPublicApiOperationDisabled, UnsupportedItemType, and OperationNotSupportedForItem indicate the deprecated operation is unavailable; migrate the workload instead. |
 
 ## Safety
 - deactivate-all-versions / deactivate-version can take a served model offline — confirm nothing depends on it.

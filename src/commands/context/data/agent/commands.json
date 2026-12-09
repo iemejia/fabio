@@ -7420,6 +7420,53 @@
         "returns": "void",
         "async": true
       },
+      "get-compute-settings": {
+        "description": "Get the current and supported maximum vCore ceilings",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true,
+            "description": "Workspace ID"
+          },
+          "--id": {
+            "type": "string",
+            "required": true,
+            "description": "SQL database ID"
+          }
+        },
+        "mutates": false,
+        "returns": "object",
+        "examples": [
+          "fabio sql-database get-compute-settings --workspace $WORKSPACE_ID --id $SQL_DATABASE_ID"
+        ]
+      },
+      "resize-compute": {
+        "description": "Resize the maximum vCore ceiling for a SQL database",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true,
+            "description": "Workspace ID"
+          },
+          "--id": {
+            "type": "string",
+            "required": true,
+            "description": "SQL database ID"
+          },
+          "--max-vcores": {
+            "type": "integer",
+            "required": true,
+            "description": "Target maximum vCore ceiling; must be listed by get-compute-settings"
+          }
+        },
+        "mutates": true,
+        "returns": "object",
+        "async": true,
+        "examples": [
+          "fabio sql-database resize-compute --workspace $WORKSPACE_ID --id $SQL_DATABASE_ID --max-vcores 32 --dry-run",
+          "fabio sql-database resize-compute --workspace $WORKSPACE_ID --id $SQL_DATABASE_ID --max-vcores 32"
+        ]
+      },
       "get-audit-settings": {
         "description": "Get SQL audit settings for the database",
         "flags": {
@@ -26765,7 +26812,7 @@
     "description": "Manage anomaly detectors",
     "subcommands": {
       "list": {
-        "description": "List anomaly detectors in a workspace",
+        "description": "List anomaly detectors (service retires in January 2027)",
         "flags": {
           "--workspace": {
             "type": "string",
@@ -26777,7 +26824,7 @@
         "returns": "list"
       },
       "show": {
-        "description": "Show details of an anomaly detector",
+        "description": "Show an anomaly detector (unsupported after service retirement)",
         "flags": {
           "--workspace": {
             "type": "string",
@@ -26794,7 +26841,7 @@
         "returns": "object"
       },
       "create": {
-        "description": "Create a new anomaly detector",
+        "description": "Create an anomaly detector (deprecated; the service may reject this operation)",
         "flags": {
           "--workspace": {
             "type": "string",
@@ -26819,7 +26866,7 @@
         "returns": "object"
       },
       "update": {
-        "description": "Update anomaly detector properties (name and/or description)",
+        "description": "Update anomaly detector metadata (definition updates are deprecated)",
         "flags": {
           "--workspace": {
             "type": "string",
@@ -26844,7 +26891,7 @@
         "returns": "object"
       },
       "delete": {
-        "description": "Delete an anomaly detector",
+        "description": "Delete an anomaly detector before the service removes remaining items",
         "flags": {
           "--workspace": {
             "type": "string",
@@ -26866,7 +26913,7 @@
         "destructive": true
       },
       "get-definition": {
-        "description": "Get the definition of an anomaly detector",
+        "description": "Get a definition (deprecated; may return OperationNotSupportedForItem)",
         "flags": {
           "--workspace": {
             "type": "string",
@@ -26888,7 +26935,7 @@
         "async": true
       },
       "update-definition": {
-        "description": "Update the definition of an anomaly detector",
+        "description": "Update a definition (deprecated; may return OperationNotSupportedForItem)",
         "flags": {
           "--workspace": {
             "type": "string",
@@ -30923,7 +30970,7 @@
           "--config": {
             "type": "string",
             "required": true,
-            "description": "Schedule `configuration` object as JSON. Required fields: `type` (Cron|Daily|Weekly|Monthly), `startDateTime`, `endDateTime`, `localTimeZoneId`; plus per-type: Cron→`interval`, Daily→`times[]`, Weekly→`times[]`+`weekdays[]`. Example: '{\"type\":\"Cron\",\"startDateTime\":\"2026-01-01T00:00:00\",\"endDateTime\":\"2026-12-31T23:59:00\",\"localTimeZoneId\":\"UTC\",\"interval\":10}'"
+            "description": "Schedule `configuration` object as JSON. `startDateTime` and `endDateTime` are wall-clock values in `localTimeZoneId`; use `YYYY-MM-DDTHH:mm:ss` without `Z` or a UTC offset. Required fields: `type` (Cron|Daily|Weekly|Monthly), `startDateTime`, `endDateTime`, `localTimeZoneId`; plus per-type: Cron→`interval`, Daily→`times[]`, Weekly→`times[]`+`weekdays[]`. Example: '{\"type\":\"Cron\",\"startDateTime\":\"2026-01-01T00:00:00\",\"endDateTime\":\"2026-12-31T23:59:00\",\"localTimeZoneId\":\"UTC\",\"interval\":10}'"
           }
         },
         "mutates": true,
@@ -30961,7 +31008,7 @@
           },
           "--config": {
             "type": "string",
-            "description": "Updated schedule configuration as JSON"
+            "description": "Updated schedule configuration as JSON; date-times are wall-clock values in `localTimeZoneId` without `Z` or a UTC offset"
           }
         },
         "mutates": true,

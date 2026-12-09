@@ -4,7 +4,7 @@ mod common;
 
 use common::{TestConfig, extract_data, fabio, mock_fabio, parse_json};
 use serial_test::serial;
-use wiremock::matchers::{body_json, method, path, query_param};
+use wiremock::matchers::{body_json, body_string, header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const MOCK_WORKSPACE: &str = "aaaaaaaa-1111-2222-3333-444444444444";
@@ -782,7 +782,7 @@ fn test_create_custom_live_pool_schedule_dry_run() {
             "--id",
             MOCK_ENVIRONMENT,
             "--content",
-            r#"{"enabled":true,"configuration":{"type":"Cron","startDateTime":"2026-10-01T00:00:00Z","endDateTime":"2027-10-01T00:00:00Z","localTimeZoneId":"Central Standard Time","interval":1440}}"#,
+            r#"{"enabled":true,"configuration":{"type":"Cron","startDateTime":"2026-10-01T00:00:00","endDateTime":"2027-10-01T00:00:00","localTimeZoneId":"Central Standard Time","interval":1440}}"#,
         ])
         .assert()
         .success();
@@ -809,7 +809,7 @@ fn test_update_custom_live_pool_schedule_dry_run() {
             "--schedule-id",
             MOCK_SCHEDULE,
             "--content",
-            r#"{"enabled":false,"configuration":{"type":"Cron","startDateTime":"2026-10-01T00:00:00Z","endDateTime":"2027-10-01T00:00:00Z","localTimeZoneId":"Central Standard Time","interval":720}}"#,
+            r#"{"enabled":false,"configuration":{"type":"Cron","startDateTime":"2026-10-01T00:00:00","endDateTime":"2027-10-01T00:00:00","localTimeZoneId":"Central Standard Time","interval":720}}"#,
         ])
         .assert()
         .success();
@@ -1669,6 +1669,41 @@ fn environment_upload_staging_library_missing_file() {
     assert!(stderr.contains("Failed to read file"));
 }
 
+#[test]
+fn environment_upload_staging_library_sends_binary_body() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let server = runtime.block_on(MockServer::start());
+    let directory = tempfile::tempdir().unwrap();
+    let library = directory.path().join("samplelibrary.jar");
+    std::fs::write(&library, "synthetic-library-bytes").unwrap();
+    runtime.block_on(async {
+        Mock::given(method("POST"))
+            .and(path(format!(
+                "/workspaces/{MOCK_WORKSPACE}/environments/{MOCK_ENVIRONMENT}/staging/libraries/samplelibrary.jar"
+            )))
+            .and(header("content-type", "application/octet-stream"))
+            .and(body_string("synthetic-library-bytes"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+            .expect(1)
+            .mount(&server)
+            .await;
+    });
+
+    mock_fabio(&server)
+        .args([
+            "environment",
+            "upload-staging-library",
+            "--workspace",
+            MOCK_WORKSPACE,
+            "--id",
+            MOCK_ENVIRONMENT,
+            "--file",
+            library.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+}
+
 // ─── Staging Spark Compute (runtime version + spark properties) ──────────────
 
 #[test]
@@ -2051,6 +2086,39 @@ fn environment_import_staging_libraries_requires_input() {
         .failure();
     let stderr = String::from_utf8_lossy(&assert.get_output().stderr);
     assert!(stderr.contains("--file") || stderr.contains("--content"));
+}
+
+#[test]
+fn environment_import_staging_libraries_sends_binary_body() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let server = runtime.block_on(MockServer::start());
+    let content = "dependencies:\n  - matplotlib==0.10.1\n";
+    runtime.block_on(async {
+        Mock::given(method("POST"))
+            .and(path(format!(
+                "/workspaces/{MOCK_WORKSPACE}/environments/{MOCK_ENVIRONMENT}/staging/libraries/importExternalLibraries"
+            )))
+            .and(header("content-type", "application/octet-stream"))
+            .and(body_string(content))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+            .expect(1)
+            .mount(&server)
+            .await;
+    });
+
+    mock_fabio(&server)
+        .args([
+            "environment",
+            "import-staging-libraries",
+            "--workspace",
+            MOCK_WORKSPACE,
+            "--id",
+            MOCK_ENVIRONMENT,
+            "--content",
+            content,
+        ])
+        .assert()
+        .success();
 }
 
 #[test]

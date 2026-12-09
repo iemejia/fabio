@@ -2,10 +2,146 @@
 
 mod common;
 
-use common::{TestConfig, extract_data, fabio, parse_json};
+use common::{TestConfig, extract_data, fabio, mock_fabio, parse_json};
 use predicates::prelude::*;
 use serial_test::serial;
 use std::io::Write;
+use wiremock::matchers::{body_json, method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+const MOCK_WORKSPACE: &str = "aaaaaaaa-1111-2222-3333-444444444444";
+const MOCK_DATABASE: &str = "bbbbbbbb-1111-2222-3333-444444444444";
+
+#[test]
+fn sql_database_compute_settings_contract() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let server = runtime.block_on(MockServer::start());
+    runtime.block_on(async {
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/workspaces/{MOCK_WORKSPACE}/sqlDatabases/{MOCK_DATABASE}/settings/compute"
+            )))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "maxVCores": 4,
+                "supportedMaxVCores": [2, 4, 32]
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(format!(
+                "/workspaces/{MOCK_WORKSPACE}/sqlDatabases/{MOCK_DATABASE}/settings/compute/resize"
+            )))
+            .and(body_json(serde_json::json!({"maxVCores": 32})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+            .expect(1)
+            .mount(&server)
+            .await;
+    });
+
+    let get = mock_fabio(&server)
+        .args([
+            "sql-database",
+            "get-compute-settings",
+            "--workspace",
+            MOCK_WORKSPACE,
+            "--id",
+            MOCK_DATABASE,
+        ])
+        .assert()
+        .success();
+    let get_json = parse_json(&get);
+    assert_eq!(get_json["data"]["maxVCores"], 4);
+    assert_eq!(
+        get_json["data"]["supportedMaxVCores"],
+        serde_json::json!([2, 4, 32])
+    );
+
+    let resize = mock_fabio(&server)
+        .args([
+            "sql-database",
+            "resize-compute",
+            "--workspace",
+            MOCK_WORKSPACE,
+            "--id",
+            MOCK_DATABASE,
+            "--max-vcores",
+            "32",
+        ])
+        .assert()
+        .success();
+    let resize_json = parse_json(&resize);
+    assert_eq!(resize_json["data"]["status"], "compute_resized");
+    assert_eq!(resize_json["data"]["maxVCores"], 32);
+}
+
+#[test]
+fn sql_database_resize_compute_dry_run() {
+    let result = fabio()
+        .args([
+            "--dry-run",
+            "sql-database",
+            "resize-compute",
+            "--workspace",
+            MOCK_WORKSPACE,
+            "--id",
+            MOCK_DATABASE,
+            "--max-vcores",
+            "4",
+        ])
+        .assert()
+        .success();
+    let value = parse_json(&result);
+    assert_eq!(
+        value["data"]["would_execute"],
+        "sql-database resize-compute"
+    );
+    assert_eq!(value["data"]["details"]["maxVCores"], 4);
+}
+
+#[test]
+#[ignore = "requires live Fabric tenant with SQL database"]
+#[serial]
+fn sql_database_compute_settings_live() {
+    let cfg = TestConfig::from_env();
+    let database_id = ensure_sql_database(&cfg);
+
+    let get = fabio()
+        .args([
+            "sql-database",
+            "get-compute-settings",
+            "--workspace",
+            &cfg.dest_workspace,
+            "--id",
+            &database_id,
+        ])
+        .assert()
+        .success();
+    let settings = parse_json(&get);
+    let max_vcores = settings["data"]["maxVCores"].as_i64().unwrap();
+    assert!(
+        settings["data"]["supportedMaxVCores"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|value| value.as_i64() == Some(max_vcores))
+    );
+    let max_vcores = max_vcores.to_string();
+
+    fabio()
+        .args([
+            "sql-database",
+            "resize-compute",
+            "--workspace",
+            &cfg.dest_workspace,
+            "--id",
+            &database_id,
+            "--max-vcores",
+            &max_vcores,
+        ])
+        .assert()
+        .success();
+}
 
 #[test]
 #[ignore = "requires live Fabric tenant"]
