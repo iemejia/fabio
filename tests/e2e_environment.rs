@@ -1238,10 +1238,12 @@ fn custom_live_pool_disabled_schedule_lifecycle_live() {
         .replace_nanosecond(0)
         .unwrap();
     let end = start + time::Duration::days(1);
+    let wall_clock =
+        time::macros::format_description!("[year]-[month]-[day]T[hour]:[minute]:[second]");
     let body = serde_json::json!({"enabled": false, "configuration": {
         "type": "Cron", "interval": 1440, "localTimeZoneId": "UTC",
-        "startDateTime": start.format(&time::format_description::well_known::Rfc3339).unwrap(),
-        "endDateTime": end.format(&time::format_description::well_known::Rfc3339).unwrap()
+        "startDateTime": start.format(wall_clock).unwrap(),
+        "endDateTime": end.format(wall_clock).unwrap()
     }});
     let output = fixture
         .command("create-custom-live-pool-schedule")
@@ -2122,47 +2124,20 @@ fn environment_import_staging_libraries_sends_binary_body() {
 }
 
 #[test]
-#[ignore = "requires live Fabric tenant"]
+#[ignore = "creates a disposable environment in FABIO_TEST_SOURCE_WORKSPACE"]
 #[serial]
 fn environment_external_libraries_roundtrip() {
-    let cfg = TestConfig::from_env();
-    let name = common::unique_name("env_extlibs");
-
-    // Create a throwaway environment.
-    let assert = fabio()
-        .args([
-            "environment",
-            "create",
-            "--workspace",
-            &cfg.source_workspace,
-            "--name",
-            &name,
-        ])
-        .timeout(std::time::Duration::from_mins(2))
-        .assert()
-        .success();
-    let env_id = extract_data(&parse_json(&assert))["id"]
-        .as_str()
-        .unwrap()
-        .to_string();
+    let fixture = common::ScopedTestItem::create("environment", "env_extlibs");
 
     // Import an environment.yml (octet-stream, not JSON).
     let yml = "dependencies:\n  - pip:\n    - requests==2.32.3\n";
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("environment.yml");
     std::fs::write(&path, yml).unwrap();
-    let assert = fabio()
-        .args([
-            "environment",
-            "import-staging-libraries",
-            "--workspace",
-            &cfg.source_workspace,
-            "--id",
-            &env_id,
-            "--file",
-            path.to_str().unwrap(),
-        ])
-        .timeout(std::time::Duration::from_mins(2))
+    let assert = fixture
+        .command("import-staging-libraries")
+        .arg("--file")
+        .arg(&path)
         .assert()
         .success();
     assert_eq!(
@@ -2171,15 +2146,9 @@ fn environment_external_libraries_roundtrip() {
     );
 
     // Export it back and confirm the content round-trips (raw text, not JSON).
-    let assert = fabio()
-        .args([
-            "environment",
-            "export-staging-libraries",
-            "--workspace",
-            &cfg.source_workspace,
-            "--id",
-            &env_id,
-        ])
+    let assert = fixture
+        .command("export-staging-libraries")
+        .arg("--readonly")
         .assert()
         .success();
     let json = parse_json(&assert);
@@ -2190,18 +2159,7 @@ fn environment_external_libraries_roundtrip() {
         "expected the imported environment.yml back, got: {exported}"
     );
 
-    // Clean up.
-    fabio()
-        .args([
-            "environment",
-            "delete",
-            "--workspace",
-            &cfg.source_workspace,
-            "--id",
-            &env_id,
-        ])
-        .assert()
-        .success();
+    fixture.cleanup();
 }
 
 #[test]

@@ -2,7 +2,9 @@
 
 mod common;
 
-use common::{TestConfig, extract_data, fabio, mock_fabio, parse_json};
+use common::{
+    ScopedTestItem, TestConfig, extract_data, fabio, mock_fabio, parse_error, parse_json,
+};
 use predicates::prelude::*;
 use serial_test::serial;
 use std::io::Write;
@@ -11,6 +13,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const MOCK_WORKSPACE: &str = "aaaaaaaa-1111-2222-3333-444444444444";
 const MOCK_DATABASE: &str = "bbbbbbbb-1111-2222-3333-444444444444";
+const MOCK_OPERATION: &str = "cccccccc-1111-2222-3333-444444444444";
 
 #[test]
 fn sql_database_compute_settings_contract() {
@@ -92,6 +95,7 @@ fn sql_database_resize_compute_dry_run() {
         .assert()
         .success();
     let value = parse_json(&result);
+    assert_eq!(value["data"]["dry_run"], true);
     assert_eq!(
         value["data"]["would_execute"],
         "sql-database resize-compute"
@@ -99,48 +103,132 @@ fn sql_database_resize_compute_dry_run() {
     assert_eq!(value["data"]["details"]["maxVCores"], 4);
 }
 
-#[test]
-#[ignore = "requires live Fabric tenant with SQL database"]
-#[serial]
-fn sql_database_compute_settings_live() {
-    let cfg = TestConfig::from_env();
-    let database_id = ensure_sql_database(&cfg);
-
-    let get = fabio()
-        .args([
-            "sql-database",
-            "get-compute-settings",
-            "--workspace",
-            &cfg.dest_workspace,
-            "--id",
-            &database_id,
-        ])
-        .assert()
-        .success();
-    let settings = parse_json(&get);
-    let max_vcores = settings["data"]["maxVCores"].as_i64().unwrap();
-    assert!(
-        settings["data"]["supportedMaxVCores"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|value| value.as_i64() == Some(max_vcores))
-    );
-    let max_vcores = max_vcores.to_string();
-
-    fabio()
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sql_database_resize_compute_rejects_invalid_input_and_readonly_without_posting() {
+    let server = MockServer::start().await;
+    for (id, mode, code) in [
+        ("../other", "--dry-run", "INVALID_INPUT"),
+        (MOCK_DATABASE, "--readonly", "READONLY_MODE"),
+    ] {
+        let result = mock_fabio(&server)
+            .args([
+                "sql-database",
+                "resize-compute",
+                "--workspace",
+                MOCK_WORKSPACE,
+                "--id",
+                id,
+                "--max-vcores",
+                "4",
+                mode,
+            ])
+            .assert()
+            .failure();
+        assert_eq!(parse_error(&result)["error"]["code"], code);
+    }
+    mock_fabio(&server)
         .args([
             "sql-database",
             "resize-compute",
             "--workspace",
-            &cfg.dest_workspace,
+            MOCK_WORKSPACE,
             "--id",
-            &database_id,
+            MOCK_DATABASE,
             "--max-vcores",
-            &max_vcores,
+            "0",
         ])
         .assert()
+        .failure()
+        .stderr(predicate::str::contains("--max-vcores"));
+    assert_eq!(server.received_requests().await.unwrap().len(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sql_database_resize_compute_handles_tracked_and_untracked_acceptance() {
+    let server = MockServer::start().await;
+    let resize_path = format!(
+        "/workspaces/{MOCK_WORKSPACE}/sqlDatabases/{MOCK_DATABASE}/settings/compute/resize"
+    );
+    let args = [
+        "sql-database",
+        "resize-compute",
+        "--workspace",
+        MOCK_WORKSPACE,
+        "--id",
+        MOCK_DATABASE,
+        "--max-vcores",
+        "32",
+    ];
+    Mock::given(method("POST"))
+        .and(path(&resize_path))
+        .and(body_json(serde_json::json!({"maxVCores": 32})))
+        .respond_with(ResponseTemplate::new(202).insert_header("x-ms-request-id", "mock-request"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let result = mock_fabio(&server).args(args).assert().failure();
+    let error = parse_error(&result);
+    assert_eq!(error["error"]["submission"]["state"], "accepted");
+    assert_eq!(error["error"]["submission"]["httpStatus"], 202);
+    assert_eq!(error["error"]["retriable"], false);
+    assert_eq!(result.get_output().stdout.len(), 0);
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+    server.verify().await;
+    server.reset().await;
+
+    let response = serde_json::json!({"status": "Succeeded"});
+    Mock::given(method("POST"))
+        .and(path(&resize_path))
+        .and(body_json(serde_json::json!({"maxVCores": 32})))
+        .respond_with(
+            ResponseTemplate::new(202)
+                .insert_header("x-ms-operation-id", MOCK_OPERATION)
+                .insert_header("Retry-After", "0"),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/operations/{MOCK_OPERATION}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&response))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let result = mock_fabio(&server).args(args).assert().success();
+    assert_eq!(parse_json(&result)["data"], response);
+    server.verify().await;
+}
+
+#[test]
+#[ignore = "creates and resizes a disposable SQL database in FABIO_TEST_SOURCE_WORKSPACE"]
+#[serial]
+fn sql_database_compute_settings_live() {
+    let fixture = ScopedTestItem::create("sql-database", "sqldb_compute");
+    let read_settings = || {
+        let result = fixture
+            .command("get-compute-settings")
+            .arg("--readonly")
+            .assert()
+            .success();
+        parse_json(&result)
+    };
+    let settings = read_settings();
+    let current = settings["data"]["maxVCores"].as_i64().unwrap();
+    let supported = settings["data"]["supportedMaxVCores"].as_array().unwrap();
+    assert!(supported.contains(&serde_json::json!(current)));
+    let target = supported
+        .iter()
+        .filter_map(serde_json::Value::as_i64)
+        .filter(|&cores| cores != current)
+        .min()
+        .expect("disposable SQL database must support another vCore ceiling");
+    fixture
+        .command("resize-compute")
+        .args(["--max-vcores", &target.to_string(), "--lro-timeout", "180"])
+        .assert()
         .success();
+    assert_eq!(read_settings()["data"]["maxVCores"], target);
+    fixture.cleanup();
 }
 
 #[test]

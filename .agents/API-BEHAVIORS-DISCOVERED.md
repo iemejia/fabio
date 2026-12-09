@@ -1340,6 +1340,7 @@ fabio report get-definition --workspace $WS --id $REPORT_ID
 
 ## SQL Database API Behaviors Discovered
 - **Compute resizing (preview, December 2026 spec)**: `GET /workspaces/{ws}/sqlDatabases/{id}/settings/compute` returns `{maxVCores, supportedMaxVCores}`. `maxVCores` is an enforced upper ceiling, not a guaranteed constant allocation. Resize with `POST .../settings/compute/resize` and `{"maxVCores": N}` where `N` is one of `supportedMaxVCores`; the operation is always asynchronous and idempotent by target, including when the target is already in effect. Service errors distinguish `UnsupportedMaxVCores`, `StorageExceedsTargetMaxVCores`, `ComputeResizeInProgress`, and `ItemNotFound`.
+  Live acceptance changed the ceiling on an empty, disposable SQL database to a different advertised value. A separate read after completion returned the requested ceiling.
 - **Creation modes**: `New` (fresh database), `Restore` (point-in-time restore from existing), `RestoreDeletedDatabase` (restore from deleted). Each mode has different `creationPayload` fields.
 - **Create body (New)**: `{"displayName": "...", "creationPayload": {"creationMode": "New", "backupRetentionDays": 7, "collation": "..."}}`.
 - **Restore body**: Requires `restorePointInTime` (ISO 8601) and `sourceDatabaseReference` with `workspaceId` + `id`.

@@ -2,7 +2,7 @@ use anyhow::Result;
 use serde_json::{Value, json};
 
 use crate::cli::Cli;
-use crate::client::FabricClient;
+use crate::client::{FabricClient, validate_uuid};
 use crate::errors::enrich_forbidden;
 use crate::output;
 
@@ -16,6 +16,8 @@ pub(super) async fn get_compute_settings(
     workspace: &str,
     id: &str,
 ) -> Result<()> {
+    validate_uuid(workspace, "--workspace")?;
+    validate_uuid(id, "--id")?;
     let data = client
         .get(&format!(
             "/workspaces/{workspace}/sqlDatabases/{id}/settings/compute"
@@ -33,16 +35,17 @@ pub(super) async fn resize_compute(
     id: &str,
     max_vcores: i32,
 ) -> Result<()> {
+    validate_uuid(workspace, "--workspace")?;
+    validate_uuid(id, "--id")?;
     let body = resize_body(max_vcores);
     if output::dry_run_guard(cli, "sql-database resize-compute", &body) {
         return Ok(());
     }
 
     let data = client
-        .post(
+        .post_completed(
             &format!("/workspaces/{workspace}/sqlDatabases/{id}/settings/compute/resize"),
             &body,
-            true,
         )
         .await
         .map_err(|error| enrich_forbidden(error, "sql-database resize-compute", "Contributor"))?;

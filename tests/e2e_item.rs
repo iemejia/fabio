@@ -1352,6 +1352,54 @@ fn item_update_definition_at_file_dry_run() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn oversized_item_definition_is_rejected_before_http_submission() {
+    use std::io::{BufWriter, Write};
+
+    let server = wiremock::MockServer::start().await;
+    let directory = tempfile::tempdir().unwrap();
+    let definition = directory.path().join("definition.json");
+    let mut body = BufWriter::new(std::fs::File::create(&definition).unwrap());
+    // Write two individually valid 66 MB decoded parts without allocating their
+    // contents in the test process or passing a giant argument on the CLI.
+    let chunk = vec![b'A'; 88_000];
+    body.write_all(br#"{"definition":{"parts":["#).unwrap();
+    for (separator, part) in [("", "a"), (",", "b")] {
+        write!(body, r#"{separator}{{"path":"{part}","payload":""#).unwrap();
+        for _ in 0..1_000 {
+            body.write_all(&chunk).unwrap();
+        }
+        body.write_all(br#"","payloadType":"InlineBase64"}"#)
+            .unwrap();
+    }
+    body.write_all(b"]}}").unwrap();
+    body.flush().unwrap();
+
+    let result = common::mock_fabio(&server)
+        .args([
+            "item",
+            "update-definition",
+            "--workspace",
+            "00000000-0000-0000-0000-000000000001",
+            "--id",
+            "00000000-0000-0000-0000-000000000002",
+            "--definition",
+            &format!("@{}", definition.display()),
+        ])
+        .timeout(std::time::Duration::from_mins(2))
+        .assert()
+        .failure();
+    let error = common::parse_error(&result);
+    assert_eq!(error["error"]["code"], "INVALID_INPUT");
+    assert!(
+        error["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("128 MB")
+    );
+    assert_eq!(server.received_requests().await.unwrap().len(), 0);
+}
+
 #[test]
 fn item_bulk_import_allow_pairing_by_name_flag_dry_run() {
     // The --allow-pairing-by-name convenience flag sets options.allowPairingByName,
