@@ -96,7 +96,7 @@ md5 = "0.8.0"
 # DPAPI encryption + WAM broker auth + certificate auth for Windows
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.101", features = ["Win32_Security_Cryptography", "Win32_Foundation"] }
-windows = { version = "0.62", features = ["Foundation", "Security_Authentication_Web_Core", "Security_Credentials"] }
+windows = { version = "0.101", features = ["Foundation", "Security_Authentication_Web_Core", "Security_Credentials"] }
 # client_certificate requires OpenSSL; vendored so Windows doesn't need system OpenSSL
 azure_identity = { version = "1", default-features = false, features = ["client_certificate"] }
 openssl = { version = "0.10", features = ["vendored"] }
