@@ -275,6 +275,15 @@ mod tests {
         .unwrap();
         assert_eq!(body["enabled"], true);
         assert_eq!(body["configuration"]["type"], "Cron");
+        assert_eq!(
+            body["configuration"]["startDateTime"],
+            "2026-10-01T00:00:00"
+        );
+        assert_eq!(body["configuration"]["endDateTime"], "2027-10-01T00:00:00");
+        assert_eq!(
+            body["configuration"]["localTimeZoneId"],
+            "Central Standard Time"
+        );
         assert_eq!(body["configuration"]["interval"], 1440);
     }
 
