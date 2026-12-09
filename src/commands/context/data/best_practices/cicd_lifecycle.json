@@ -112,6 +112,7 @@
         "bulk": "Single Bulk Import API call. Best for large initial deploys (100+ items) to empty workspaces NOT connected to Git. ~10x faster than per-item for first-time deployments.",
         "sequential": "Same as default with concurrency=1. Use for debugging API ordering issues or rate-limit problems."
       },
+      "item_definition_limit": "Single-item create and update-definition requests allow up to 128 MB (128,000,000 bytes) of combined decoded definition parts. Reduce the definition before submitting if its decoded parts exceed the limit. Bulk definition APIs measure the serialized request separately.",
       "bulk_definition_limits": {
         "payload": "item bulk-export-definitions and item bulk-import-definitions accept serialized request payloads up to 128 MB (128,000,000 bytes). Split larger payloads into separate requests; fabio validates the limit locally, including during --dry-run.",
         "capacity": "Requests containing Fabric item types require Fabric capacity (F SKU, including Fabric Trial). Power BI Premium capacity is sufficient only when all items are Power BI items."

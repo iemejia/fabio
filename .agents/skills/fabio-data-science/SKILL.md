@@ -71,11 +71,11 @@ Manage anomaly detectors
 |---|---|---|
 | `fabio anomaly-detector create` | yes | Create an anomaly detector (deprecated; the service may reject this operation) |
 | `fabio anomaly-detector delete` | yes | Delete an anomaly detector before the service removes remaining items |
-| `fabio anomaly-detector get-definition` | no | Get a definition (deprecated; may return OperationNotSupportedForItem) |
+| `fabio anomaly-detector get-definition` | no | Get a definition (deprecated; may return `OperationNotSupportedForItem`) |
 | `fabio anomaly-detector list` | no | List anomaly detectors (service retires in January 2027) |
 | `fabio anomaly-detector show` | no | Show an anomaly detector (unsupported after service retirement) |
 | `fabio anomaly-detector update` | yes | Update anomaly detector metadata (definition updates are deprecated) |
-| `fabio anomaly-detector update-definition` | yes | Update a definition (deprecated; may return OperationNotSupportedForItem) |
+| `fabio anomaly-detector update-definition` | yes | Update a definition (deprecated; may return `OperationNotSupportedForItem`) |
 
 ## Must / Prefer / Avoid
 ### MUST
