@@ -1,4 +1,5 @@
 mod audit;
+mod compute;
 mod crud;
 mod definitions;
 mod import;
@@ -198,6 +199,34 @@ pub enum SqlDatabaseCommand {
         /// SQL database ID
         #[arg(long)]
         id: String,
+    },
+
+    // ── Compute settings ─────────────────────────────────────────────────
+    /// Get the current and supported maximum vCore ceilings
+    #[command(display_order = 35)]
+    GetComputeSettings {
+        /// Workspace ID
+        #[arg(short, long, env = "FABIO_WORKSPACE")]
+        workspace: String,
+
+        /// SQL database ID
+        #[arg(long)]
+        id: String,
+    },
+    /// Resize the maximum vCore ceiling for a SQL database
+    #[command(display_order = 36)]
+    ResizeCompute {
+        /// Workspace ID
+        #[arg(short, long, env = "FABIO_WORKSPACE")]
+        workspace: String,
+
+        /// SQL database ID
+        #[arg(long)]
+        id: String,
+
+        /// Target maximum vCore ceiling; must be listed by get-compute-settings
+        #[arg(long, value_parser = clap::value_parser!(i32).range(1..))]
+        max_vcores: i32,
     },
 
     // ── Audit settings ───────────────────────────────────────────────────
@@ -547,6 +576,14 @@ pub async fn execute(cli: &Cli, client: &FabricClient, command: &SqlDatabaseComm
         SqlDatabaseCommand::RevalidateCmk { workspace, id } => {
             audit::revalidate_cmk(cli, client, workspace, id).await
         }
+        SqlDatabaseCommand::GetComputeSettings { workspace, id } => {
+            compute::get_compute_settings(cli, client, workspace, id).await
+        }
+        SqlDatabaseCommand::ResizeCompute {
+            workspace,
+            id,
+            max_vcores,
+        } => compute::resize_compute(cli, client, workspace, id, *max_vcores).await,
         SqlDatabaseCommand::GetAuditSettings { workspace, id } => {
             audit::get_audit_settings(cli, client, workspace, id).await
         }

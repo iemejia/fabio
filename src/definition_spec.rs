@@ -19,13 +19,17 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
+use anyhow::Result;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::errors::{ErrorCode, FabioError};
+
 const DEFINITION_REQUIREMENTS: &str =
     include_str!("commands/context/data/agent/definition_requirements.json");
+pub const MAX_DEFINITION_PARTS_SIZE: usize = 128_000_000;
 
 /// Per-item-type definition part requirements.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -175,6 +179,61 @@ pub fn build_update_definition_body(raw: &str, default_part_path: &str) -> Value
             }]
         }
     })
+}
+
+/// Reject requests whose combined decoded definition parts exceed the Fabric API limit.
+pub fn validate_definition_parts_size(body: &Value) -> Result<()> {
+    validate_definition_parts_size_with_limit(body, MAX_DEFINITION_PARTS_SIZE)
+}
+
+fn validate_definition_parts_size_with_limit(body: &Value, max_size: usize) -> Result<()> {
+    let parts = body
+        .get("definition")
+        .and_then(|definition| definition.get("parts"))
+        .or_else(|| body.get("parts"))
+        .and_then(Value::as_array);
+    let Some(parts) = parts else {
+        return Ok(());
+    };
+
+    let mut total = 0_usize;
+    for part in parts {
+        let Some(payload) = part.get("payload").and_then(Value::as_str) else {
+            continue;
+        };
+        total = total.saturating_add(decoded_base64_len(payload));
+        if total > max_size {
+            return Err(FabioError::with_hint(
+                ErrorCode::InvalidInput,
+                format!(
+                    "Definition parts contain {total} decoded bytes; the API maximum is \
+                     {max_size} bytes (128 MB)"
+                ),
+                "Reduce or split the definition so the combined decoded part payloads are at most 128 MB.",
+            )
+            .into());
+        }
+    }
+    Ok(())
+}
+
+fn decoded_base64_len(payload: &str) -> usize {
+    let trimmed = payload.trim();
+    let encoded_len = trimmed.len();
+    let padding = trimmed
+        .as_bytes()
+        .iter()
+        .rev()
+        .take_while(|byte| **byte == b'=')
+        .count()
+        .min(2);
+    let complete = encoded_len / 4 * 3;
+    let remainder = match encoded_len % 4 {
+        2 => 1,
+        3 => 2,
+        _ => 0,
+    };
+    complete.saturating_add(remainder).saturating_sub(padding)
 }
 
 // ─── Offline validation ──────────────────────────────────────────────────────
@@ -781,6 +840,30 @@ mod tests {
         let raw = r#"{"definition":{"parts":[{"path":"a.json","payload":"e30=","payloadType":"InlineBase64"}]}}"#;
         let body = build_update_definition_body(raw, "fallback.json");
         assert!(body["definition"].get("format").is_none());
+    }
+
+    #[test]
+    fn definition_parts_size_counts_decoded_payloads() {
+        let body = serde_json::json!({
+            "definition": {
+                "parts": [
+                    {"path": "a", "payload": "YWJjZA==", "payloadType": "InlineBase64"},
+                    {"path": "b", "payload": "ZWY=", "payloadType": "InlineBase64"}
+                ]
+            }
+        });
+        validate_definition_parts_size_with_limit(&body, 6).unwrap();
+        let error = validate_definition_parts_size_with_limit(&body, 5).unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<FabioError>().unwrap().code,
+            ErrorCode::InvalidInput
+        );
+    }
+
+    #[test]
+    fn definition_parts_size_ignores_non_definition_bodies() {
+        validate_definition_parts_size_with_limit(&serde_json::json!({"maxVCores": 32}), 1)
+            .unwrap();
     }
 
     /// Specs added after live `getDefinition` verification against the tenant.

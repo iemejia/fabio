@@ -481,6 +481,10 @@ const OUTPUT_EXAMPLES: &[(&str, &str)] = &[
         include_str!("data/examples/sql_database_query.json"),
     ),
     (
+        "sql-database/get-compute-settings",
+        include_str!("data/examples/sql_database_compute_settings.json"),
+    ),
+    (
         "data-agent/add-datasource",
         include_str!("data/examples/data_agent_add_datasource.json"),
     ),

@@ -1,0 +1,25 @@
+{
+  "command": "fabio sql-database get-compute-settings --workspace $WS --id $SQL_DB",
+  "description": "Get the current maximum vCore ceiling and the resize targets supported by a Fabric SQL database.",
+  "response": {
+    "data": {
+      "maxVCores": 4,
+      "supportedMaxVCores": [
+        2,
+        4,
+        32
+      ]
+    }
+  },
+  "notes": "maxVCores is an upper compute limit, not a guaranteed constant allocation. Pass one of supportedMaxVCores to resize-compute.",
+  "query_examples": [
+    {
+      "query": "supportedMaxVCores",
+      "description": "List valid resize targets"
+    },
+    {
+      "query": "maxVCores",
+      "description": "Read the current ceiling"
+    }
+  ]
+}

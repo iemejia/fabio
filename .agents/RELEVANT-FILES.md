@@ -417,3 +417,5 @@
 - `docs/src/content/docs/guides/connection-diagnostics.md`: user-facing scoped connection/identity troubleshooting guide
 - `src/commands/context/data/best_practices/remediation_hints.json`: canonical recovery-hint safety, interpretation, supported cases, and verification guidance
 - `docs/src/content/docs/guides/remediation-hints.md`: user-facing recovery previews, approval boundaries, error hints, and missing-input guide
+- `src/commands/sql_database/compute.rs` — SQL Database compute settings read and asynchronous vCore-ceiling resize handlers.
+- `src/commands/context/data/examples/sql_database_compute_settings.json` — agent-facing response shape and query examples for SQL Database compute settings.

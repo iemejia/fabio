@@ -21,6 +21,7 @@ Microsoft Fabric has two official tools: [Fabric CLI](https://github.com/microso
 | Default output | Human text | JSON (machine-parseable by default) |
 | Item type coverage | ~20 commands | 86 command groups |
 | SQL query execution | No | Warehouse, SQL Database, Lakehouse (T-SQL via TDS) |
+| SQL Database compute resizing | No | Inspect supported maximum vCore ceilings and resize asynchronously |
 | Query plan capture | No | Estimated execution plan (SHOWPLAN_XML) without executing |
 | Query performance monitoring | No | Running/frequent/long-running queries, kill sessions |
 | Statistics management | No | List/show/create/update/delete user-defined statistics |

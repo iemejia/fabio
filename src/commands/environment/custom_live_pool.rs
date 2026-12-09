@@ -268,7 +268,7 @@ mod tests {
         let body = read_schedule_body(
             None,
             Some(
-                r#"{"enabled":true,"configuration":{"type":"Cron","startDateTime":"2026-10-01T00:00:00Z","endDateTime":"2027-10-01T00:00:00Z","localTimeZoneId":"Central Standard Time","interval":1440}}"#,
+                r#"{"enabled":true,"configuration":{"type":"Cron","startDateTime":"2026-10-01T00:00:00","endDateTime":"2027-10-01T00:00:00","localTimeZoneId":"Central Standard Time","interval":1440}}"#,
             ),
             "create-custom-live-pool-schedule",
         )

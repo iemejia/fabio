@@ -4165,6 +4165,20 @@ tests:
       - type: javascript
         value: "output.includes('context describe postgresql-database create') || output.includes('--definition')"
 
+  - description: "SQL Database: resize to a supported compute ceiling"
+    vars:
+      skill_content: "file://../../.agents/skills/fabio-warehouse-sql/SKILL.md"
+      user_query: "Resize Fabric SQL database DB in workspace WS to 32 maximum vCores, but first show how to discover whether 32 is supported."
+    assert:
+      - type: icontains
+        value: "sql-database get-compute-settings"
+      - type: icontains
+        value: "sql-database resize-compute"
+      - type: icontains
+        value: "--max-vcores"
+      - type: llm-rubric
+        value: "The response first reads supportedMaxVCores, then resizes only if 32 is listed. It explains that maxVCores is an upper ceiling rather than guaranteed allocation."
+
   - description: "Microsoft IQ: retrieve organizational context"
     vars:
       skill_content: "file://../../.agents/skills/fabio-ontology/SKILL.md"

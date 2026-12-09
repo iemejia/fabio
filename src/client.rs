@@ -1696,6 +1696,7 @@ impl FabricClient {
         timeout: Duration,
     ) -> Result<FabricSubmissionResponse> {
         self.guard_readonly("POST", path)?;
+        crate::definition_spec::validate_definition_parts_size(body)?;
         let deadline = tokio::time::Instant::now() + timeout;
         let token = tokio::time::timeout_at(deadline, self.require_auth())
             .await
@@ -1786,6 +1787,9 @@ impl FabricClient {
     ) -> Result<Value> {
         const MAX_RATE_LIMIT_RETRIES: u32 = 3;
         const MAX_TRANSIENT_RETRIES: u32 = 3;
+        if let Some(body) = body {
+            crate::definition_spec::validate_definition_parts_size(body)?;
+        }
         let url = self.fabric_url(path);
         let mut attempt: u32 = 0;
         let mut transient_attempt: u32 = 0;

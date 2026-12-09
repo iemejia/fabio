@@ -18,6 +18,7 @@ license: MIT
 - Capturing estimated execution plans (SHOWPLAN_XML) without running the query.
 - Monitoring queries: running / frequent / long-running / history; killing a session.
 - Managing user-defined statistics (list/show/create/update/delete).
+- Inspecting and resizing the preview maximum vCore ceiling for a Fabric SQL Database.
 - Creating/managing warehouse snapshots.
 - Refreshing all or selected SQL analytics endpoint tables, optionally recreating their SQL metadata.
 
@@ -83,6 +84,7 @@ Manage SQL databases (Fabric-native transactional databases)
 | `fabio sql-database create` | yes | Create a new SQL database |
 | `fabio sql-database delete` | yes | Delete a SQL database |
 | `fabio sql-database get-audit-settings` | no | Get SQL audit settings for the database |
+| `fabio sql-database get-compute-settings` | no | Get the current and supported maximum vCore ceilings |
 | `fabio sql-database get-definition` | no | Get the definition of a SQL database (dacpac or sqlproj format) |
 | `fabio sql-database import` | yes | Import data from a CSV or JSON file into a SQL database table |
 | `fabio sql-database list` | no | List SQL databases in a workspace |
@@ -92,6 +94,7 @@ Manage SQL databases (Fabric-native transactional databases)
 | `fabio sql-database queries-kill` | yes | Kill a running query session by session ID |
 | `fabio sql-database queries-running` | no | List currently running queries on a SQL database |
 | `fabio sql-database query` | yes | Execute a SQL query against a SQL database via TDS |
+| `fabio sql-database resize-compute` | yes | Resize the maximum vCore ceiling for a SQL database |
 | `fabio sql-database revalidate-cmk` | yes | Revalidate Customer-Managed Key (CMK) for the SQL database |
 | `fabio sql-database show` | no | Show details of a SQL database |
 | `fabio sql-database start-mirroring` | yes | Start mirroring for the SQL database |
@@ -180,6 +183,7 @@ Manage warehouse snapshots
 - Assuming query monitoring DMVs behave identically to SQL Server (several columns/views differ on Fabric — see gotchas).
 
 ## Key gotchas
+- 'sql-database get-compute-settings' returns the current maxVCores ceiling and the only valid supportedMaxVCores targets. maxVCores is an upper compute limit, not a guaranteed allocation. 'resize-compute' is always asynchronous and may fail when storage exceeds the target or a different resize is already in progress.
 - PostgreSQL Database is not a T-SQL surface: use postgresql-database for its item/pgschema lifecycle, not warehouse or sql-database query transport. Names allow at most 63 UTF-16 code units and descriptions 256; delete is permanent. --allow-table-rebuild can permanently lose data and requires explicit approval.
 - sql-endpoint metadata-sync-migration-status and sql-endpoint preflight-metadata-sync-upgrade may return EntityNotFound even when sql-endpoint show succeeds. Preserve the error and inspect backend eligibility/availability; a readable endpoint is not proof that migration is supported. Preflight can create an assessment LRO but does not convert tables; use --dry-run for an offline preview, not --readonly to execute its POST. Keep the actual irreversible upgrade-metadata-sync separate and approved, inspect table-level results, and never invoke it as an automatic repair or replay an uncertain submission.
 - Watch active T-SQL queries LIVE with 'warehouse queries-running --follow': fabio polls sys.dm_exec_requests on --interval (default 5s) and streams NDJSON (one snapshot per cycle), ALWAYS bounded by --max-duration (default 60s), the global --limit, or Ctrl-C, so it never hangs an agent/CI. --dedup-column <col> (e.g. session_id) emits only rows new since the last cycle. Pair with 'queries-kill' to spot and stop a runaway. Same agent-safe bounded-follow model as 'eventhouse'/'kql-database query --follow' (there is no server-push stream — it's client-side polling that always terminates).
@@ -206,6 +210,7 @@ Manage warehouse snapshots
 |---|---|
 | SQL pool GET omits customSQLPoolsEnabled after unification | This is not evidence that pools are disabled. Unified GET returns only effective pool configuration; it cannot recover previously saved inactive pools. Do not PATCH the retiring flag back. Inspect customSQLPools, consult the rollout contract and an approved private baseline, and do not change configuration automatically. |
 | SQL Database create fails with 18456 State 240 | The workspace capacity is too small; SQL Database requires F4 or higher. |
+| SQL Database resize-compute fails | Run get-compute-settings and choose a value from supportedMaxVCores. If the target is valid, check for StorageExceedsTargetMaxVCores or ComputeResizeInProgress before retrying. |
 | Query against a lakehouse endpoint returns stale/missing tables | The SQL analytics endpoint syncs from Delta; ensure the lakehouse tables exist and metadata has refreshed. |
 | 'invalid column name login_name' | Join sys.dm_exec_sessions for login_name; sys.dm_exec_requests does not have it on Fabric. |
 | FORBIDDEN executing a query | You need appropriate workspace role / SQL permissions on the item. |

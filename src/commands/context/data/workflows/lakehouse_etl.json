@@ -7,7 +7,7 @@
     {"step_number": 2, "command": "fabio notebook create --workspace $WS_ID --name \"DailyETL\" --file ./etl.py --lakehouse $LH_ID", "description": "Create notebook bound to lakehouse.", "notes": "--lakehouse injects trident metadata for default lakehouse binding."},
     {"step_number": 3, "command": "fabio notebook run --workspace $WS_ID --id $NB_ID --wait --timeout 1200", "description": "Execute notebook, wait up to 20 min."},
     {"step_number": 4, "command": "fabio lakehouse list-tables --workspace $WS_ID --id $LH_ID", "description": "Verify ETL created expected tables."},
-    {"step_number": 5, "command": "fabio job-scheduler create-schedule --workspace $WS_ID --id $NB_ID --job-type RunNotebook --content '{\"configuration\":{\"type\":\"Cron\",\"interval\":1440,\"startDateTime\":\"2025-01-01T06:00:00Z\",\"localTimeZoneId\":\"UTC\"},\"enabled\":true}'", "description": "Schedule daily at 06:00 UTC."}
+    {"step_number": 5, "command": "fabio job-scheduler create-schedule --workspace $WS_ID --id $NB_ID --job-type RunNotebook --config '{\"type\":\"Cron\",\"interval\":1440,\"startDateTime\":\"2025-01-01T06:00:00\",\"endDateTime\":\"2026-01-01T06:00:00\",\"localTimeZoneId\":\"UTC\"}'", "description": "Schedule daily at 06:00 in the configured UTC time zone."}
   ],
   "tips": [
     "Use --parameters for notebook run parameters.",
