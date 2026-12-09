@@ -42,9 +42,28 @@ fn release_requires_strict_audits_and_security_regressions_before_artifacts() {
 }
 
 #[test]
-fn normal_ci_and_docs_also_fail_on_dependency_findings() {
+fn pull_requests_compare_cargo_findings_while_main_and_docs_keep_full_audits() {
     let ci = workflow(include_str!("../.github/workflows/ci.yml"));
-    assert!(commands(&ci["jobs"]["audit"]).contains(&"cargo audit --deny warnings"));
+    let audit = &ci["jobs"]["audit"];
+    assert_eq!(audit["name"], "security / cargo-audit");
+    assert_eq!(audit["permissions"]["contents"], "read");
+    let steps = audit["steps"].as_sequence().unwrap();
+    assert_eq!(steps[0]["with"]["fetch-depth"].as_u64(), Some(2));
+    assert!(steps.iter().any(|step| {
+        step["if"] == "github.event_name == 'pull_request'"
+            && step["run"].as_str().is_some_and(|run| {
+                run.contains("--compare-base HEAD^1 --report \"$GITHUB_STEP_SUMMARY\"")
+            })
+    }));
+    assert!(steps.iter().any(|step| {
+        step["if"] == "github.event_name == 'push'" && step["run"] == "cargo audit --deny warnings"
+    }));
+    assert!(
+        commands(&ci["jobs"]["rust"])
+            .iter()
+            .filter(|run| run.starts_with("cargo clippy") || run.starts_with("cargo test"))
+            .all(|run| run.contains("--locked"))
+    );
     let docs = workflow(include_str!("../.github/workflows/docs.yml"));
     assert!(commands(&docs["jobs"]["build"]).contains(&"npm audit --audit-level=low"));
 }
@@ -64,6 +83,27 @@ fn dependabot_groups_all_security_updates_per_ecosystem() {
         assert_eq!(group["patterns"][0], "*");
         assert!(entry["target-branch"].is_null());
     }
+}
+
+#[test]
+fn dependabot_automerge_only_handles_successful_ci_for_the_same_revision() {
+    let config = workflow(include_str!(
+        "../.github/workflows/dependabot-auto-merge.yml"
+    ));
+    assert_eq!(config["on"]["workflow_run"]["workflows"][0], "CI");
+    assert_eq!(config["on"]["workflow_run"]["types"][0], "completed");
+    assert!(config["on"].get("pull_request_target").is_none());
+    let job = &config["jobs"]["enable-automerge"];
+    let condition = job["if"].as_str().unwrap();
+    assert!(condition.contains("workflow_run.conclusion == 'success'"));
+    assert!(condition.contains("workflow_run.actor.login == 'dependabot[bot]'"));
+    assert!(condition.contains("workflow_run.head_repository.full_name == github.repository"));
+    let steps = job["steps"].as_sequence().unwrap();
+    assert_eq!(steps.len(), 1);
+    assert!(steps[0].get("uses").is_none());
+    let run = steps[0]["run"].as_str().unwrap();
+    assert!(run.contains(".head.sha == $sha"));
+    assert!(run.contains("--rebase --match-head-commit \"$HEAD_SHA\""));
 }
 
 #[test]

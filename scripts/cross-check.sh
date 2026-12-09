@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/cross-check.sh — Validate lint + compilation across all CI targets from Linux.
 #
-# Runs `cargo clippy --tests -- -D warnings` per target (the EXACT command CI
+# Runs `cargo clippy --locked --tests -- -D warnings` per target (the exact command CI
 # runs) so platform-specific lints are caught locally before pushing. This is
 # what catches lints like `clippy::large_futures`, whose future-size verdict is
 # target-dependent and can fire ONLY on windows-msvc / apple-darwin while the
@@ -189,18 +189,18 @@ cleanup_openssl_stub() {
 trap cleanup_openssl_stub EXIT
 
 # ── Check functions ─────────────────────────────────────────────────────────
-# Each runs the exact lint CI runs (`cargo clippy --tests -- -D warnings`) for
+# Each runs the exact lint CI runs (`cargo clippy --locked --tests -- -D warnings`) for
 # the given target, so platform-specific lints (e.g. clippy::large_futures) are
 # caught before pushing — not just type/borrow errors.
 run_native() {
   local triple=$1
-  cargo clippy --tests --target "$triple" -- -D warnings 2>&1
+  cargo clippy --locked --tests --target "$triple" -- -D warnings 2>&1
 }
 
 run_zigbuild() {
   local triple=$1
   # cargo-zigbuild clippy: zig provides the C cross-compiler for build scripts
-  cargo-zigbuild clippy --tests --target "$triple" -- -D warnings 2>&1
+  cargo-zigbuild clippy --locked --tests --target "$triple" -- -D warnings 2>&1
 }
 
 run_xwin() {
@@ -208,7 +208,7 @@ run_xwin() {
   # cargo xwin clippy: xwin provides Windows SDK; OpenSSL stub satisfies
   # the openssl-sys build script for the client_certificate feature
   OPENSSL_NO_VENDOR=1 OPENSSL_DIR="$OPENSSL_STUB" \
-    cargo xwin clippy --tests --target "$triple" -- -D warnings 2>&1
+    cargo xwin clippy --locked --tests --target "$triple" -- -D warnings 2>&1
 }
 
 # ── Main ────────────────────────────────────────────────────────────────────

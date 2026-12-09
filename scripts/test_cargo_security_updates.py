@@ -40,6 +40,13 @@ def report(findings=None, warnings=None):
     }
 
 
+def yank(name, version):
+    return {
+        "kind": "yanked", "package": {"name": name, "version": version, "source": REGISTRY},
+        "advisory": None, "affected": None, "versions": None, "denied": True,
+    }
+
+
 class RemediationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -151,6 +158,29 @@ class RemediationTests(unittest.TestCase):
         self.audit_reports = [warning, warning]
         self.assert_blocked("remaining findings")
 
+    def test_yanked_package_can_be_downgraded_within_its_compatible_series(self):
+        self.update_version = "2.5.7"
+        self.audit_reports = [report(warnings={"yanked": [yank("url", "2.5.8")]}), report()]
+        self.assertTrue(self.prepare())
+        update = next(command for command in self.commands if command[:2] == ["cargo", "update"])
+        self.assertNotIn("--precise", update)
+        self.assertIn("`url 2.5.8`: `yanked`", self.output.read_text())
+        self.assertIn("`2.5.7` (yanked release)", self.output.read_text())
+
+    def test_yank_replacement_cannot_cross_compatibility_boundary(self):
+        self.update_version = "1.9.0"
+        warning = report(warnings={"yanked": [yank("url", "2.5.8")]})
+        self.audit_reports = [warning, warning]
+        self.assert_blocked("remaining findings")
+        self.assertIn("No compatible replacement", self.output.read_text())
+
+    def test_yank_replacement_must_pass_the_final_audit(self):
+        self.update_version = "2.5.7"
+        self.audit_reports = [report(warnings={"yanked": [yank("url", "2.5.8")]}),
+                              report(warnings={"yanked": [yank("url", "2.5.7")]})]
+        self.assert_blocked("remaining findings")
+        self.assertIn("`url 2.5.7`: `yanked`", self.output.read_text())
+
     def test_malformed_audit_and_suppression_fail_closed(self):
         values = [{}] + [
             {**report(), "settings": {key: value}}
@@ -193,7 +223,7 @@ class RemediationTests(unittest.TestCase):
         for old, new, expected in [
             ("1.2.3", "1.9.0", True), ("1.2.3", "2.0.0", False),
             ("0.2.3", "0.2.4", True), ("0.2.3", "0.3.0", False),
-            ("0.0.3", "0.0.4", False), ("1.2.3", "1.2.2", False),
+            ("0.0.3", "0.0.4", False), ("1.2.3", "1.2.2", True),
         ]:
             self.assertEqual(SECURITY.compatible(old, new), expected)
         self.assertTrue(SECURITY.permissive("(MIT OR Apache-2.0) AND BSD-3-Clause"))
@@ -208,7 +238,7 @@ class RemediationTests(unittest.TestCase):
             finding(patched=["^2.5.10"]),
             finding("other", "1.0.0", patched=["> 1.0.0"]),
             finding("git-crate", "1.0.0", source="git+https://example.com/source.git"),
-        ])
+        ], warnings={"yanked": [yank("url", "2.5.8")]})
         self.assertEqual(SECURITY.targets(data), [(("url", "2.5.8", REGISTRY), "2.5.10")])
 
     def test_real_subprocess_transport_and_cli_error_exit(self):
@@ -229,6 +259,57 @@ class RemediationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("Security remediation blocked", result.stderr)
         self.assertEqual(self.lock.read_bytes(), b"dirty lockfile")
+
+
+class ComparisonTests(unittest.TestCase):
+    def compare(self, base, proposed, report_data, *, stderr="", dependency_count=None):
+        base, proposed = lockfile(base), lockfile(proposed)
+        union = SECURITY.packages(base) | SECURITY.packages(proposed)
+        calls = []
+
+        def runner(command, repository):
+            calls.append(command)
+            self.assertEqual(SECURITY.packages((repository / "Cargo.lock").read_bytes()), union)
+            self.assertEqual((repository / ".cargo" / "audit.toml").read_text(), "")
+            value = dict(report_data, lockfile={
+                "dependency-count": len(union) if dependency_count is None else dependency_count,
+            })
+            code = int(bool(value["vulnerabilities"]["list"] or any(value["warnings"].values())))
+            return subprocess.CompletedProcess(command, code, json.dumps(value), stderr)
+
+        notes, blocked = SECURITY.compare(base, proposed, runner)
+        self.assertEqual(len(calls), 1)
+        self.assertNotIn("--no-fetch", calls[0])
+        return "\n".join(notes), blocked
+
+    def test_base_findings_do_not_block_an_unrelated_update(self):
+        data = report([finding()], {"yanked": [yank("other", "1.0.0")]})
+        summary, blocked = self.compare(
+            {"url": "2.5.8", "other": "1.0.0", "unrelated": "1.0.0"},
+            {"url": "2.5.8", "other": "1.0.0", "unrelated": "1.0.1"}, data,
+        )
+        self.assertFalse(blocked)
+        self.assertIn("## New findings\nNone.", summary)
+        existing = summary.split("## Existing findings\n")[1].split("## Resolved findings")[0]
+        self.assertIn("`url 2.5.8`", existing)
+        self.assertIn("`other 1.0.0`: `yanked`", existing)
+
+    def test_new_version_of_affected_crate_and_new_yank_block(self):
+        data = report([finding(), finding(version="2.5.7")], {"yanked": [yank("other", "1.0.1")]})
+        summary, blocked = self.compare({"url": "2.5.8", "other": "1.0.0"},
+                                        {"url": "2.5.7", "other": "1.0.1"}, data)
+        self.assertTrue(blocked)
+        new = summary.split("## New findings\n")[1].split("## Existing findings")[0]
+        self.assertIn("`url 2.5.7`", new)
+        self.assertIn("`other 1.0.1`: `yanked`", new)
+        self.assertIn("## Resolved findings\n- `url 2.5.8`", summary)
+
+    def test_incomplete_audit_blocks_even_with_valid_json(self):
+        for options in [{"stderr": "error: couldn't check if the package is yanked"},
+                        {"stderr": "warning: couldn't update crates.io index"},
+                        {"dependency_count": 0}]:
+            with self.subTest(options=options), self.assertRaises(RuntimeError):
+                self.compare({"url": "2.5.8"}, {"url": "2.5.9"}, report(), **options)
 
 
 if __name__ == "__main__":
