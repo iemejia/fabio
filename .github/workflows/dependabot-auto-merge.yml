@@ -1,34 +1,47 @@
 name: Dependabot Auto Merge
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened]
+  # The privileged job reads GitHub metadata only. It never checks out or
+  # downloads content from the unprivileged pull request run.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   enable-automerge:
-    if: github.actor == 'dependabot[bot]'
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
 
     steps:
-      - name: Enable auto-merge for Dependabot PRs
+      - name: Enable auto-merge for the validated Dependabot revision
+        shell: bash
         run: |
-          # Dependabot opens the PR and this workflow fires within seconds, often
-          # before GitHub finishes computing the PR's mergeability (state UNKNOWN).
-          # Calling `gh pr merge --auto` in that window fails, so retry a few times.
-          for attempt in 1 2 3 4 5; do
-            if gh pr merge --auto --rebase "$PR_URL"; then
-              echo "Auto-merge enabled (or PR merged) on attempt $attempt."
-              exit 0
-            fi
-            echo "Attempt $attempt to enable auto-merge failed; retrying in 10s..."
-            sleep 10
-          done
-          echo "::error::Failed to enable auto-merge after 5 attempts (PR may modify workflow files or be otherwise ineligible)."
-          exit 1
+          # The workflow_run payload does not always include the PR number.
+          prs=$(gh api --method GET "repos/$GH_REPO/pulls" \
+            -f state=open -f base="$BASE_REF" -f head="${GH_REPO%%/*}:$HEAD_REF")
+          number=$(jq -r --arg repo "$GH_REPO" --arg sha "$HEAD_SHA" --arg base "$BASE_REF" '
+            [.[] | select(.user.login == "dependabot[bot]" and .state == "open" and (.draft | not) and
+              .base.ref == $base and .head.repo.full_name == $repo and .head.sha == $sha)] |
+            if length == 1 then .[0].number else empty end
+          ' <<< "$prs")
+          if [[ -z "$number" ]]; then
+            echo 'Skipping a stale or ineligible Dependabot pull request.'
+            exit 0
+          fi
+          gh pr merge "$number" --auto --rebase --match-head-commit "$HEAD_SHA"
         env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_REF: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          BASE_REF: ${{ github.event.repository.default_branch }}

@@ -104,25 +104,38 @@ jobs:
             ${{ matrix.name }}-target-${{ steps.rust-version.outputs.version }}-
 
       - name: Clippy
-        run: cargo clippy --tests --target ${{ matrix.target }} -- -D warnings
+        run: cargo clippy --locked --tests --target ${{ matrix.target }} -- -D warnings
         env:
           CC_aarch64_unknown_linux_musl: musl-gcc
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
 
       - name: Run unit tests
-        run: cargo test --target ${{ matrix.target }}
+        run: cargo test --locked --target ${{ matrix.target }}
         env:
           CC_aarch64_unknown_linux_musl: musl-gcc
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
 
   audit:
     runs-on: ubuntu-latest
+    # Preserve the required check name on pull requests.
     name: security / cargo-audit
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The pull_request checkout is the proposed merge; its first parent is the base.
+          fetch-depth: 2
+          persist-credentials: false
 
       - name: Install cargo-audit
+        working-directory: ${{ runner.temp }}
         run: cargo install cargo-audit --version 0.23.0 --locked
 
-      - name: Run cargo-audit
+      - name: Block newly introduced Cargo findings
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/cargo-security-updates.py --compare-base HEAD^1 --report "$GITHUB_STEP_SUMMARY"
+
+      - name: Run full Cargo audit on main
+        if: github.event_name == 'push'
         run: cargo audit --deny warnings

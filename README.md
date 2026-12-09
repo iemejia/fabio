@@ -1017,8 +1017,8 @@ Configuration: [`prek.toml`](prek.toml)
 
 - GitHub Actions CI runs on 6 targets: x64 + arm64 for Linux, macOS, and Windows
 - Release workflow: tag-triggered, builds 5 binaries with SHA256 checksums (Linux x64/arm64, macOS arm64, Windows x64/arm64)
-- Strict `cargo audit --deny warnings` and full npm audits block dependency findings
-- Dependabot groups available security updates per ecosystem; passing Dependabot PRs can auto-merge
+- Cargo PR checks block newly introduced findings; strict Cargo and npm audits gate releases
+- Dependabot groups security updates per ecosystem; its same-repository PRs can auto-merge after CI passes
 - Daily/manual Cargo security remediation opens one lockfile-only PR for compatible fixes (see below)
 - Twice-weekly/manual Fabric REST API spec sync generates a reviewed PR (see below)
 - CodeQL and Secret Scanning enabled
@@ -1053,6 +1053,13 @@ cargo test --test e2e_api_sync_workflow
 
 #### Automated dependency security remediation
 
+The required `security / cargo-audit` check compares the base and proposed merge
+lockfiles against the same RustSec and crates.io data. New findings, including
+yanked versions, block any PR. Findings already present on the base are shown in
+the job summary and remain actionable through the full audits on `main`, the
+daily remediation run, and the strict release gate. PR builds use the same
+committed dependency versions (`--locked`).
+
 `.github/dependabot.yml` groups Cargo and npm **security** updates separately from
 ordinary version updates. `.github/workflows/cargo-security-updates.yml` also
 checks the default branch against RustSec daily at 07:00 UTC and on manual dispatch,
@@ -1062,7 +1069,9 @@ The workflow attempts targeted
 `cargo update --package <crate>@<locked-version> --precise <patched-version>`
 updates using stable patched lower bounds from RustSec, respects manifest constraints
 and the project MSRV, and checks changed packages against a conservative permissive
-license allowlist. It does not modify manifests, update git/path dependencies, or
+license allowlist. For yanked releases, it also tries a targeted Cargo update,
+which can select an older non-yanked version within the same compatible series.
+It does not modify manifests, update git/path dependencies, or
 accept incompatible major/prerelease target versions. Unfamiliar patch-range
 syntax requires manual review. A failed audit, unknown license, incompatible MSRV,
 or unresolved finding blocks publication and appears
