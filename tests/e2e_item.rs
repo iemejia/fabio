@@ -1447,6 +1447,149 @@ fn item_bulk_definition_commands_require_request_body() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn bulk_import_uses_decoded_size_instead_of_serialized_request_size() {
+    let server = wiremock::MockServer::start().await;
+    let directory = tempfile::tempdir().unwrap();
+    let request = directory.path().join("bulk-import.json");
+    let workspace = "00000000-0000-0000-0000-000000000001";
+    let request_path = format!("/workspaces/{workspace}/items/bulkImportDefinitions");
+
+    // 132 MB of Base64 represents only 99 MB of definition data.
+    write_bulk_import_request(&request, 66_000);
+    let preview = common::mock_fabio(&server)
+        .args([
+            "item",
+            "bulk-import-definitions",
+            "--workspace",
+            workspace,
+            "--file",
+        ])
+        .arg(&request)
+        .args(["--dry-run", "--query", "dry_run"])
+        .timeout(std::time::Duration::from_mins(2))
+        .assert()
+        .success();
+    assert_eq!(parse_json(&preview)["data"], true);
+
+    // Two 66 MB decoded parts in different items; neither is oversized alone.
+    write_bulk_import_request(&request, 88_000);
+    let mut import = common::mock_fabio(&server);
+    import
+        .args([
+            "item",
+            "bulk-import-definitions",
+            "--workspace",
+            workspace,
+            "--dry-run",
+            "--file",
+        ])
+        .arg(&request);
+    let mut rest = common::mock_fabio(&server);
+    rest.args([
+        "rest",
+        "call",
+        "--method",
+        "post",
+        "--path",
+        &request_path,
+        "--body",
+    ])
+    .arg(format!("@{}", request.display()));
+    for mut command in [import, rest] {
+        let result = command
+            .timeout(std::time::Duration::from_mins(2))
+            .assert()
+            .failure();
+        let error = common::parse_error(&result);
+        assert_eq!(error["error"]["code"], "INVALID_INPUT");
+        assert!(
+            error["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("132000000 decoded bytes")
+        );
+    }
+    assert_eq!(server.received_requests().await.unwrap().len(), 0);
+}
+
+fn write_bulk_import_request(request: &std::path::Path, encoded_chunk_size: usize) {
+    use std::io::{BufWriter, Write};
+
+    let mut body = BufWriter::new(std::fs::File::create(request).unwrap());
+    let chunk = vec![b'A'; encoded_chunk_size];
+    body.write_all(br#"{"definitionParts":["#).unwrap();
+    for (separator, item) in [("", "A"), (",", "B")] {
+        write!(
+            body,
+            r#"{separator}{{"path":"/{item}.Notebook/notebook-content.py","payload":""#
+        )
+        .unwrap();
+        for _ in 0..1_000 {
+            body.write_all(&chunk).unwrap();
+        }
+        body.write_all(br#"","payloadType":"InlineBase64"}"#)
+            .unwrap();
+    }
+    body.write_all(b"]}").unwrap();
+    body.flush().unwrap();
+}
+
+#[test]
+#[ignore = "creates disposable Fabric workspaces using FABIO_TEST_CAPACITY_ID"]
+fn item_bulk_import_round_trips_definition_parts_live() {
+    let source = common::ScopedTestWorkspace::create("bulk_import_source");
+    let target = common::ScopedTestWorkspace::create("bulk_import_target");
+    let fixture = common::ScopedTestItem::create_in(&source.id, "notebook", "bulk_import_notebook");
+    let exported = fabio()
+        .args([
+            "item",
+            "bulk-export-definitions",
+            "--workspace",
+            &source.id,
+            "--content",
+            r#"{"mode":"All"}"#,
+        ])
+        .timeout(std::time::Duration::from_mins(4))
+        .assert()
+        .success();
+    let exported = parse_json(&exported);
+    let parts = exported["data"]["definitionParts"].as_array().unwrap();
+    assert_ne!(parts.len(), 0);
+    let input = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(
+        input.path(),
+        serde_json::json!({"definitionParts": parts}).to_string(),
+    )
+    .unwrap();
+    let imported = fabio()
+        .args([
+            "item",
+            "bulk-import-definitions",
+            "--workspace",
+            &target.id,
+            "--file",
+        ])
+        .arg(input.path())
+        .timeout(std::time::Duration::from_mins(4))
+        .assert()
+        .success();
+    let imported = parse_json(&imported);
+    let details = imported["data"]["importItemDefinitionsDetails"]
+        .as_array()
+        .unwrap();
+    assert_eq!(details.len(), 1);
+    assert_eq!(details[0]["operationStatus"], "Succeeded");
+    let listed = fabio()
+        .args(["--readonly", "notebook", "list", "--workspace", &target.id])
+        .assert()
+        .success();
+    assert_eq!(parse_json(&listed)["data"][0]["displayName"], fixture.name);
+    fixture.cleanup();
+    target.cleanup();
+    source.cleanup();
+}
+
 #[test]
 fn item_bulk_import_item_options_dry_run() {
     let logical_id = "88436e65-6ed1-8185-49ff-f61077fc73d4";

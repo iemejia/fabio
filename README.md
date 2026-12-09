@@ -116,6 +116,8 @@ fabio deploy apply --source ./export --workspace "Production (empty)" --env prod
 
 > Only the `--strategy bulk` path (a single additive `bulkImportDefinitions` batch) cannot resolve these references mid-batch, because every item in the batch is created at once — so it rejects interdependent items with `DependenciesCouldNotBeResolved`. The default per-item strategy — and therefore the general recommendation for first deploys with cross-item references — resolves them in one pass. (fabric-cicd's `$items` *parameter* form is a separate construct; fabio resolves cross-item references via Fabric logical IDs.)
 
+Bulk import allows up to 128 MB of combined decoded definition parts per request. Bulk export measures its 128 MB limit against the serialized request instead.
+
 ## Design Principles
 
 - **JSON by default** -- All commands output structured JSON for machine consumption

@@ -2696,7 +2696,7 @@
         "async": true
       },
       "bulk-import-definitions": {
-        "description": "Bulk import item definitions (LRO; 128 MB maximum request payload)",
+        "description": "Bulk import item definitions (LRO; 128 MB combined decoded definition parts)",
         "flags": {
           "--workspace": {
             "type": "string",

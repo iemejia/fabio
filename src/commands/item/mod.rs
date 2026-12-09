@@ -434,7 +434,7 @@ pub enum ItemCommand {
         #[arg(long, group = "input")]
         content: Option<String>,
     },
-    /// Bulk import item definitions (LRO; 128 MB maximum request payload)
+    /// Bulk import item definitions (LRO; 128 MB combined decoded definition parts)
     #[command(display_order = 31)]
     BulkImportDefinitions {
         /// Workspace ID

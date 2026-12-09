@@ -8,19 +8,19 @@ use crate::output;
 
 use super::read_json_input;
 
-const MAX_BULK_DEFINITION_PAYLOAD_SIZE: usize = 128_000_000;
+const MAX_BULK_EXPORT_PAYLOAD_SIZE: usize = 128_000_000;
 
-fn validate_bulk_definition_payload_size(body: &Value) -> Result<()> {
-    validate_bulk_definition_payload_len(serde_json::to_vec(body)?.len())
+fn validate_bulk_export_payload_size(body: &Value) -> Result<()> {
+    validate_bulk_export_payload_len(serde_json::to_vec(body)?.len())
 }
 
-fn validate_bulk_definition_payload_len(payload_size: usize) -> Result<()> {
-    if payload_size > MAX_BULK_DEFINITION_PAYLOAD_SIZE {
+fn validate_bulk_export_payload_len(payload_size: usize) -> Result<()> {
+    if payload_size > MAX_BULK_EXPORT_PAYLOAD_SIZE {
         return Err(FabioError::with_hint(
             ErrorCode::InvalidInput,
             format!(
-                "Bulk definition request payload is {payload_size} bytes; the API maximum is \
-                 {MAX_BULK_DEFINITION_PAYLOAD_SIZE} bytes (128 MB)"
+                "Bulk export request payload is {payload_size} bytes; the API maximum is \
+                 {MAX_BULK_EXPORT_PAYLOAD_SIZE} bytes (128 MB)"
             ),
             "Split the definitions into multiple requests so each serialized request is at most 128 MB.",
         )
@@ -53,7 +53,7 @@ pub(super) async fn bulk_post(
 ) -> Result<()> {
     let body = read_json_input(file, content, operation)?;
     if operation == "bulkExportDefinitions" {
-        validate_bulk_definition_payload_size(&body)?;
+        validate_bulk_export_payload_size(&body)?;
     }
 
     if output::dry_run_guard(cli, &format!("item {operation}"), &body) {
@@ -125,7 +125,9 @@ pub(super) async fn bulk_import_definitions(
             "logicalId": logical_id
         });
     }
-    validate_bulk_definition_payload_size(&body)?;
+    if cli.dry_run {
+        crate::definition_spec::validate_definition_parts_size(&body)?;
+    }
 
     // A per-item option entry (or a top-level option) can enable the irreversible
     // allowPurgeData for a semantic-model definition; surface the purge warning +
@@ -525,8 +527,8 @@ pub(super) async fn delete_external_data_share(
 #[cfg(test)]
 mod tests {
     use super::{
-        MAX_BULK_DEFINITION_PAYLOAD_SIZE, build_eds_recipient, bulk_import_beta_suffix,
-        validate_bulk_definition_payload_len, validate_bulk_definition_payload_size,
+        MAX_BULK_EXPORT_PAYLOAD_SIZE, build_eds_recipient, bulk_import_beta_suffix,
+        validate_bulk_export_payload_len, validate_bulk_export_payload_size,
     };
 
     #[test]
@@ -553,13 +555,11 @@ mod tests {
     }
 
     #[test]
-    fn bulk_definition_payload_enforces_spec_limit() {
-        validate_bulk_definition_payload_size(&serde_json::json!({"mode": "All"})).unwrap();
-        validate_bulk_definition_payload_len(MAX_BULK_DEFINITION_PAYLOAD_SIZE).unwrap();
-        assert!(
-            validate_bulk_definition_payload_len(MAX_BULK_DEFINITION_PAYLOAD_SIZE + 1).is_err()
-        );
-        assert_eq!(MAX_BULK_DEFINITION_PAYLOAD_SIZE, 128_000_000);
+    fn bulk_export_payload_enforces_serialized_limit() {
+        validate_bulk_export_payload_size(&serde_json::json!({"mode": "All"})).unwrap();
+        validate_bulk_export_payload_len(MAX_BULK_EXPORT_PAYLOAD_SIZE).unwrap();
+        assert!(validate_bulk_export_payload_len(MAX_BULK_EXPORT_PAYLOAD_SIZE + 1).is_err());
+        assert_eq!(MAX_BULK_EXPORT_PAYLOAD_SIZE, 128_000_000);
     }
 
     #[test]

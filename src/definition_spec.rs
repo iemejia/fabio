@@ -187,15 +187,22 @@ pub fn validate_definition_parts_size(body: &Value) -> Result<()> {
 }
 
 fn validate_definition_parts_size_with_limit(body: &Value, max_size: usize) -> Result<()> {
-    let parts = body
+    let item_parts = body
         .get("definition")
         .and_then(|definition| definition.get("parts"))
-        .or_else(|| body.get("parts"))
-        .and_then(Value::as_array);
-    let Some(parts) = parts else {
-        return Ok(());
-    };
+        .or_else(|| body.get("parts"));
+    // Bulk import uses a flat list across all items, outside the single-item envelope.
+    for parts in [item_parts, body.get("definitionParts")]
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_array)
+    {
+        validate_parts_size(parts, max_size)?;
+    }
+    Ok(())
+}
 
+fn validate_parts_size(parts: &[Value], max_size: usize) -> Result<()> {
     let mut total = 0_usize;
     for part in parts {
         let Some(payload) = part.get("payload").and_then(Value::as_str) else {
@@ -864,6 +871,24 @@ mod tests {
     fn definition_parts_size_ignores_non_definition_bodies() {
         validate_definition_parts_size_with_limit(&serde_json::json!({"maxVCores": 32}), 1)
             .unwrap();
+    }
+
+    #[test]
+    fn bulk_import_size_counts_decoded_parts_across_items() {
+        let body = serde_json::json!({
+            "definitionParts": [
+                {"path": "/A.Notebook/notebook-content.py", "payload": "YWJjZA==", "payloadType": "InlineBase64"},
+                {"path": "/B.Notebook/.platform", "payload": "ZWY=", "payloadType": "InlineBase64"}
+            ],
+            "options": {"allowPairingByName": true}
+        });
+        validate_definition_parts_size_with_limit(&body, 6).unwrap();
+        let error = validate_definition_parts_size_with_limit(&body, 5).unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<FabioError>().unwrap().code,
+            ErrorCode::InvalidInput
+        );
+        assert!(error.to_string().contains("6 decoded bytes"));
     }
 
     /// Specs added after live `getDefinition` verification against the tenant.
