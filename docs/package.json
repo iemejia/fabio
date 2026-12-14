@@ -16,7 +16,7 @@
   "dependencies": {
     "@astrojs/starlight": "0.43.2",
     "astro": "7.4.14",
-    "starlight-blog": "0.31.0"
+    "starlight-blog": "0.31.1"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
