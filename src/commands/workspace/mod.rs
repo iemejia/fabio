@@ -43,6 +43,23 @@ pub enum FileSoftDeleteStatus {
     Disabled,
 }
 
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum OutboundIpFirewallRuleType {
+    #[value(name = "Fqdn")]
+    Fqdn,
+    #[value(name = "Ipv4")]
+    Ipv4,
+}
+
+impl OutboundIpFirewallRuleType {
+    pub(super) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Fqdn => "Fqdn",
+            Self::Ipv4 => "Ipv4",
+        }
+    }
+}
+
 impl AccessTimeTrackingStatus {
     pub(super) const fn as_str(self) -> &'static str {
         match self {
@@ -497,6 +514,81 @@ pub enum WorkspaceCommand {
         #[arg(long)]
         content: Option<String>,
     },
+    /// List outbound IP firewall rules (preview; requires outbound access protection)
+    #[command(display_order = 53)]
+    ListOutboundIpFirewallRules {
+        #[arg(short = 'w', long, env = "FABIO_WORKSPACE")]
+        workspace: String,
+        /// Include enforcement status and failure code
+        #[arg(long)]
+        include_status: bool,
+    },
+    /// Show an outbound IP firewall rule
+    #[command(display_order = 53)]
+    ShowOutboundIpFirewallRule {
+        #[arg(short = 'w', long, env = "FABIO_WORKSPACE")]
+        workspace: String,
+        /// Outbound IP firewall rule ID
+        #[arg(long)]
+        rule_id: String,
+        /// Include enforcement status and failure code
+        #[arg(long)]
+        include_status: bool,
+    },
+    /// Create an outbound IP firewall rule
+    #[command(display_order = 53)]
+    CreateOutboundIpFirewallRule {
+        #[arg(short = 'w', long, env = "FABIO_WORKSPACE")]
+        workspace: String,
+        /// Destination type (Fqdn or Ipv4; accepted case-insensitively by the API)
+        #[arg(long = "type", value_enum, ignore_case = true)]
+        rule_type: OutboundIpFirewallRuleType,
+        /// Fully qualified domain name or single IPv4 address
+        #[arg(long)]
+        host: String,
+        /// Ports: single, range, *, or comma-separated combination (maximum 20 merged items)
+        #[arg(long)]
+        ports: String,
+    },
+    /// Create multiple outbound IP firewall rules as an all-or-nothing batch
+    #[command(display_order = 53)]
+    BulkCreateOutboundIpFirewallRules {
+        #[arg(short = 'w', long, env = "FABIO_WORKSPACE")]
+        workspace: String,
+        /// JSON file containing {"rules":[{"type":"Fqdn","host":"...","ports":"443"}]}
+        #[arg(long, conflicts_with = "content")]
+        file: Option<String>,
+        /// Inline JSON containing a non-empty rules array
+        #[arg(long)]
+        content: Option<String>,
+    },
+    /// Update an outbound IP firewall rule
+    #[command(display_order = 53)]
+    UpdateOutboundIpFirewallRule {
+        #[arg(short = 'w', long, env = "FABIO_WORKSPACE")]
+        workspace: String,
+        /// Outbound IP firewall rule ID
+        #[arg(long)]
+        rule_id: String,
+        /// Destination type; required when --host is supplied
+        #[arg(long = "type", value_enum, ignore_case = true, requires = "host")]
+        rule_type: Option<OutboundIpFirewallRuleType>,
+        /// New fully qualified domain name or single IPv4 address
+        #[arg(long, requires = "rule_type")]
+        host: Option<String>,
+        /// New destination port specification
+        #[arg(long)]
+        ports: Option<String>,
+    },
+    /// Delete an outbound IP firewall rule
+    #[command(display_order = 53)]
+    DeleteOutboundIpFirewallRule {
+        #[arg(short = 'w', long, env = "FABIO_WORKSPACE")]
+        workspace: String,
+        /// Outbound IP firewall rule ID
+        #[arg(long)]
+        rule_id: String,
+    },
     /// Get workspace git outbound policy
     #[command(display_order = 54)]
     GetGitOutboundPolicy {
@@ -925,6 +1017,73 @@ pub async fn execute(cli: &Cli, client: &FabricClient, command: &WorkspaceComman
                 content.as_deref(),
             )
             .await
+        }
+        WorkspaceCommand::ListOutboundIpFirewallRules {
+            workspace,
+            include_status,
+        } => {
+            networking::list_outbound_ip_firewall_rules(cli, client, workspace, *include_status)
+                .await
+        }
+        WorkspaceCommand::ShowOutboundIpFirewallRule {
+            workspace,
+            rule_id,
+            include_status,
+        } => {
+            networking::show_outbound_ip_firewall_rule(
+                cli,
+                client,
+                workspace,
+                rule_id,
+                *include_status,
+            )
+            .await
+        }
+        WorkspaceCommand::CreateOutboundIpFirewallRule {
+            workspace,
+            rule_type,
+            host,
+            ports,
+        } => {
+            networking::create_outbound_ip_firewall_rule(
+                cli, client, workspace, *rule_type, host, ports,
+            )
+            .await
+        }
+        WorkspaceCommand::BulkCreateOutboundIpFirewallRules {
+            workspace,
+            file,
+            content,
+        } => {
+            networking::bulk_create_outbound_ip_firewall_rules(
+                cli,
+                client,
+                workspace,
+                file.as_deref(),
+                content.as_deref(),
+            )
+            .await
+        }
+        WorkspaceCommand::UpdateOutboundIpFirewallRule {
+            workspace,
+            rule_id,
+            rule_type,
+            host,
+            ports,
+        } => {
+            networking::update_outbound_ip_firewall_rule(
+                cli,
+                client,
+                workspace,
+                rule_id,
+                *rule_type,
+                host.as_deref(),
+                ports.as_deref(),
+            )
+            .await
+        }
+        WorkspaceCommand::DeleteOutboundIpFirewallRule { workspace, rule_id } => {
+            networking::delete_outbound_ip_firewall_rule(cli, client, workspace, rule_id).await
         }
         WorkspaceCommand::GetGitOutboundPolicy { workspace } => {
             networking::get_git_outbound_policy(cli, client, workspace).await

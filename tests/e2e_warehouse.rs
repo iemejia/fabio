@@ -9,6 +9,66 @@ use wiremock::matchers::{body_json, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 #[test]
+fn test_set_connection_mode_dry_run_uses_pascal_case() {
+    let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+    let output = fabio()
+        .args([
+            "--dry-run",
+            "warehouse",
+            "set-connection-mode",
+            "--workspace",
+            workspace,
+            "--connection-mode",
+            "Direct",
+        ])
+        .assert()
+        .success();
+    let json = parse_json(&output);
+    let data = extract_data(&json);
+    assert_eq!(data["would_execute"], "warehouse set-connection-mode");
+    assert_eq!(data["details"]["connectionMode"], "Direct");
+}
+
+#[tokio::test]
+async fn test_get_warehouse_settings() {
+    let server = MockServer::start().await;
+    let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+    Mock::given(method("GET"))
+        .and(path(format!("/workspaces/{workspace}/warehouses/settings")))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({"connectionMode": "Proxy"})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let output = common::mock_fabio(&server)
+        .args(["warehouse", "get-settings", "--workspace", workspace])
+        .assert()
+        .success();
+    assert_eq!(
+        extract_data(&parse_json(&output))["connectionMode"],
+        "Proxy"
+    );
+}
+
+#[test]
+#[ignore = "requires live Fabric tenant"]
+#[serial]
+fn warehouse_get_settings_live() {
+    let cfg = TestConfig::from_env();
+    fabio()
+        .args([
+            "warehouse",
+            "get-settings",
+            "--workspace",
+            &cfg.source_workspace,
+        ])
+        .assert()
+        .success();
+}
+
+#[test]
 fn warehouse_definition_create_and_update_dry_runs() {
     let directory = tempfile::tempdir().unwrap();
     let dacpac = directory.path().join("definition.dacpac");

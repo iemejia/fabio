@@ -10,6 +10,7 @@
     "gateway",
     "connection",
     "managed-private-endpoint",
+    "managed-identity",
     "label",
     "policy-set",
     "share",
@@ -24,7 +25,8 @@
     "PolicySet governance: define ItemCreation or WorkspaceSettingsEditing rules, then activate a tenant-scoped set as a Fabric admin or a capacity-scoped set as a capacity admin. `admin activate-policy-set` requires `--workspace` even though other tenant-scoped admin commands do not.",
     "Tenant-wide inventory and settings (requires Fabric admin role).",
     "Governance: domains (group workspaces), sensitivity labels.",
-    "Connectivity: gateways, connections, managed private endpoints."
+    "Connectivity: gateways, connections, managed private endpoints.",
+    "Fabric managed identity items: create identities for outbound authentication, inspect Microsoft Entra application/service-principal IDs, round-trip definitions, and list bound Fabric items."
   ],
   "when_not_to_use": [
     "Building or transforming data -> use the data-engineer persona.",
@@ -49,6 +51,7 @@
     "Do not assume create-blocked-actor is an idempotent upsert: although the REST spec describes a 200 update response, live duplicate POSTs returned BadRequest, even with a changed expiration policy. List/show to find the actor, then use update-blocked-actor for an existing entry.",
     "capacity get-overage-configuration/update-overage-configuration are preview Fabric APIs requiring capacity admin. Thresholds are 0-240000 CU-hours; zero disables overage, and Disabled resets the threshold to zero.",
     "PolicySet rule APIs and tenant active lookup require beta=true; fabio supplies it. PolicySet definitions require format Beta and policySet.json. A set supports at most 50 rules per policy type. Use admin deactivate-policy-set for the tenant-active set; policy-set deactivate is for a capacity-scoped activation.",
+    "Fabric managed identity definitions use format FabricManagedIdentity with exportedDefinition.json containing an empty JSON object. list-bindings requires preview=true, returns all cross-workspace bindings without continuation fields (including workspaces the caller cannot otherwise read), and itemDisplayName can briefly lag an item rename.",
     "label list resolves UUIDs to names via Microsoft Graph (needs M365 E5 + InformationProtection.Read).",
     "workspace recover-item can partially succeed: a failed child and its descendants remain soft-deleted while independent branches may recover.",
     "Customer-Managed Key (CMK) governance: enable/rotate per workspace with 'workspace assign-encryption --key-identifier <versionless Key Vault key URI>' (rotation reuses assign since the URI is versionless), inspect with 'workspace get-encryption', revert to Microsoft-managed keys with 'workspace reset-encryption'. For a tenant-wide audit, 'admin list-workspaces --include encryption' returns each workspace's encryption state and accepts '--encryption-status' (Active/EnableInProgress/DisableInProgress/Failed/Disabled) and '--capacity-id' to scope the view (e.g. find workspaces mid-enablement on one capacity)."

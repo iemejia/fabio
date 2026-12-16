@@ -940,6 +940,41 @@ pub enum LakehouseCommand {
         #[arg(long)]
         schedule_id: String,
     },
+    /// List refresh materialized lake views job instances (preview)
+    #[command(display_order = 64)]
+    ListMaterializedViewsJobInstances {
+        /// Workspace ID
+        #[arg(short, long, env = "FABIO_WORKSPACE")]
+        workspace: String,
+        /// Lakehouse ID
+        #[arg(long, visible_alias = "lakehouse")]
+        id: String,
+    },
+    /// Query one materialized lake view's execution details from a refresh run
+    #[command(display_order = 64)]
+    QueryMaterializedViewExecutionDetails {
+        /// Workspace ID of the lakehouse that owns the job instance
+        #[arg(short, long, env = "FABIO_WORKSPACE")]
+        workspace: String,
+        /// Lakehouse ID that owns the job instance
+        #[arg(long, visible_alias = "lakehouse")]
+        id: String,
+        /// Refresh materialized lake views job instance ID
+        #[arg(long)]
+        job_instance_id: String,
+        /// Workspace ID of the lakehouse that owns the materialized view (defaults to --workspace)
+        #[arg(long)]
+        materialized_view_workspace: Option<String>,
+        /// Lakehouse ID that owns the materialized view (defaults to --id)
+        #[arg(long)]
+        materialized_view_lakehouse: Option<String>,
+        /// Schema name recorded in the selected run (matched case-insensitively)
+        #[arg(long)]
+        schema_name: String,
+        /// Materialized lake view name recorded in the selected run (matched case-insensitively)
+        #[arg(long)]
+        name: String,
+    },
 
     // ── Materialized Lake View Execution Definitions ─────────────────────
     /// List materialized lake view execution definitions for a lakehouse
@@ -1843,6 +1878,31 @@ pub async fn execute(cli: &Cli, client: &FabricClient, command: &LakehouseComman
         } => {
             maintenance::delete_materialized_views_schedule(cli, client, workspace, id, schedule_id)
                 .await
+        }
+        LakehouseCommand::ListMaterializedViewsJobInstances { workspace, id } => {
+            maintenance::list_materialized_views_job_instances(cli, client, workspace, id).await
+        }
+        LakehouseCommand::QueryMaterializedViewExecutionDetails {
+            workspace,
+            id,
+            job_instance_id,
+            materialized_view_workspace,
+            materialized_view_lakehouse,
+            schema_name,
+            name,
+        } => {
+            maintenance::query_materialized_view_execution_details(
+                cli,
+                client,
+                workspace,
+                id,
+                job_instance_id,
+                materialized_view_workspace.as_deref(),
+                materialized_view_lakehouse.as_deref(),
+                schema_name,
+                name,
+            )
+            .await
         }
         LakehouseCommand::ListExecutionDefinitions { workspace, id } => {
             execution_definitions::list_execution_definitions(cli, client, workspace, id).await

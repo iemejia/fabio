@@ -70,6 +70,7 @@ Manage lakehouses (tables, files, shortcuts)
 | `fabio lakehouse list-execution-definitions` | no | List materialized lake view execution definitions for a lakehouse |
 | `fabio lakehouse list-files` | no | List files in a lakehouse |
 | `fabio lakehouse list-livy-sessions` | no | List Livy sessions for a lakehouse |
+| `fabio lakehouse list-materialized-views-job-instances` | no | List refresh materialized lake views job instances (preview) |
 | `fabio lakehouse list-materialized-views-schedules` | no | List materialized lake view refresh schedules (named schedules for this lakehouse) |
 | `fabio lakehouse list-semantic-views` | no | List semantic views authored in a lakehouse (beta) |
 | `fabio lakehouse list-shortcuts` | no | List shortcuts in an item (hides DW-managed shortcuts by default) |
@@ -86,6 +87,7 @@ Manage lakehouses (tables, files, shortcuts)
 | `fabio lakehouse queries-long-running` | no | List long-running queries (from `queryinsights.long_running_queries`) |
 | `fabio lakehouse queries-running` | no | List currently running queries on the lakehouse SQL endpoint |
 | `fabio lakehouse query` | no | Execute SQL against the lakehouse SQL endpoint |
+| `fabio lakehouse query-materialized-view-execution-details` | no | Query one materialized lake view's execution details from a refresh run |
 | `fabio lakehouse refresh-materialized-views` | yes | Trigger a refresh of materialized lake views |
 | `fabio lakehouse run-table-maintenance` | yes | Run table maintenance on a lakehouse |
 | `fabio lakehouse show` | no | Show details of a lakehouse |

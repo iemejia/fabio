@@ -8,6 +8,8 @@ use serial_test::serial;
 use wiremock::matchers::{body_json, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
+const OUTBOUND_RULE: &str = "bbbbbbbb-1111-2222-3333-444444444444";
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn workspace_show_preserves_identity_item_reference() {
     let server = MockServer::start().await;
@@ -31,6 +33,105 @@ async fn workspace_show_preserves_identity_item_reference() {
         .assert()
         .success();
     assert_eq!(parse_json(&output)["data"], body);
+}
+
+#[test]
+fn test_create_outbound_ip_firewall_rule_dry_run() {
+    let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+    let output = fabio()
+        .args([
+            "--dry-run",
+            "workspace",
+            "create-outbound-ip-firewall-rule",
+            "--workspace",
+            workspace,
+            "--type",
+            "fqdn",
+            "--host",
+            "db.example.com",
+            "--ports",
+            "1433,8000-8080",
+        ])
+        .assert()
+        .success();
+    let json = parse_json(&output);
+    let data = extract_data(&json);
+    assert_eq!(
+        data["would_execute"],
+        "workspace create-outbound-ip-firewall-rule"
+    );
+    assert_eq!(data["details"]["type"], "Fqdn");
+}
+
+#[test]
+fn test_update_outbound_ip_firewall_rule_requires_fields() {
+    fabio()
+        .args([
+            "--dry-run",
+            "workspace",
+            "update-outbound-ip-firewall-rule",
+            "--workspace",
+            "aaaaaaaa-1111-2222-3333-444444444444",
+            "--rule-id",
+            OUTBOUND_RULE,
+        ])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "At least one of --host or --ports",
+        ));
+}
+
+#[tokio::test]
+async fn test_list_outbound_ip_firewall_rules_includes_status() {
+    let server = MockServer::start().await;
+    let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/workspaces/{workspace}/networking/communicationPolicy/outbound/ipFirewallRules"
+        )))
+        .and(query_param("include", "Status"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "value": [{
+                "id": OUTBOUND_RULE,
+                "type": "Fqdn",
+                "host": "db.example.com",
+                "ports": "1433",
+                "status": "Active"
+            }]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let output = common::mock_fabio(&server)
+        .args([
+            "workspace",
+            "list-outbound-ip-firewall-rules",
+            "--workspace",
+            workspace,
+            "--include-status",
+        ])
+        .assert()
+        .success();
+    let json = parse_json(&output);
+    assert_eq!(extract_data(&json)[0]["status"], "Active");
+}
+
+#[test]
+#[ignore = "requires live Fabric tenant with outbound access protection enabled"]
+#[serial]
+fn workspace_list_outbound_ip_firewall_rules_live() {
+    let cfg = TestConfig::from_env();
+    fabio()
+        .args([
+            "workspace",
+            "list-outbound-ip-firewall-rules",
+            "--workspace",
+            &cfg.source_workspace,
+            "--include-status",
+        ])
+        .assert()
+        .success();
 }
 
 #[test]
@@ -1020,6 +1121,24 @@ fn workspace_set_firewall_rules_missing_input() {
         .assert()
         .failure()
         .stderr(predicate::str::contains("--file or --content"));
+}
+
+#[test]
+fn workspace_update_outbound_firewall_host_requires_type() {
+    fabio()
+        .args([
+            "workspace",
+            "update-outbound-ip-firewall-rule",
+            "--workspace",
+            "00000000-0000-0000-0000-000000000000",
+            "--rule-id",
+            "11111111-1111-1111-1111-111111111111",
+            "--host",
+            "db.example.com",
+        ])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("--type <RULE_TYPE>"));
 }
 
 // ===========================================================================

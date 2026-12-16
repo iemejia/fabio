@@ -7,8 +7,8 @@ use crate::commands::{
     deployment_pipeline, deployment_plan, digital_twin_builder, digital_twin_builder_flow, domain,
     environment, event_schema_set, eventhouse, eventstream, feedback, gateway, git, graph_model,
     graph_query_set, graphql_api, item, job_scheduler, jobs, kql_dashboard, kql_database,
-    kql_queryset, label, lakehouse, lro, managed_private_endpoint, map, microsoft_iq,
-    mirrored_catalog, mirrored_database, mirrored_databricks_catalog,
+    kql_queryset, label, lakehouse, lro, managed_identity, managed_private_endpoint, map,
+    microsoft_iq, mirrored_catalog, mirrored_database, mirrored_databricks_catalog,
     mirrored_google_lakehouse_catalog, mirrored_warehouse, ml_experiment, ml_model, monitoring,
     mounted_data_factory, notebook, onelake_security, ontology, operations_agent, org_app,
     org_app_audience, paginated_report, plan, playbook, policy_set, postgresql_database, profile,
@@ -558,6 +558,12 @@ pub enum Command {
     PolicySet {
         #[command(subcommand)]
         command: policy_set::PolicySetCommand,
+    },
+    /// Manage Fabric managed identity items
+    #[command(display_order = 72)]
+    ManagedIdentity {
+        #[command(subcommand)]
+        command: managed_identity::ManagedIdentityCommand,
     },
     /// Manage Power BI Goals scorecards (Power BI Metrics, not a Fabric item)
     #[command(display_order = 70)]

@@ -1,0 +1,28 @@
+{
+  "command": "fabio lakehouse query-materialized-view-execution-details --workspace $WS --id $LAKEHOUSE --job-instance-id $RUN --schema-name sales --name dailyRevenue",
+  "description": "Inspect the status-discriminated execution details for one materialized lake view in a selected refresh run.",
+  "response": {
+    "data": {
+      "kind": "Sql",
+      "refreshType": "Optimal",
+      "status": "Completed",
+      "startedDateTime": "2026-08-13T09:15:22Z",
+      "endedDateTime": "2026-08-13T09:16:04Z",
+      "durationMs": 42000,
+      "addedRowsCount": 1875345,
+      "droppedRowsCount": 87,
+      "totalRowsProcessed": 1875432
+    }
+  },
+  "notes": "Properties without values are omitted rather than null. Status selects the subtype: NotStarted, InProgress, Completed, Failed, Cancelled, or Skipped. Failed responses include error.errorSource (User or System), errorCode, and errorMessage.",
+  "query_examples": [
+    {
+      "query": "status",
+      "description": "Extract the per-view execution status"
+    },
+    {
+      "query": "{processed: totalRowsProcessed, added: addedRowsCount, dropped: droppedRowsCount}",
+      "description": "Extract measured row outcomes when present"
+    }
+  ]
+}

@@ -1036,6 +1036,7 @@ const KNOWN_ITEM_TYPES: &[&str] = &[
     "Lakehouse",
     "MLExperiment",
     "MLModel",
+    "ManagedIdentity",
     "Map",
     "MirroredDatabase",
     "MirroredOneLake",

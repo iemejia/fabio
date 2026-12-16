@@ -97,6 +97,9 @@
 - `src/commands/git/sync.rs`: status/commit/pull/show-tracked
 - `src/commands/git/connect.rs`: connect/disconnect/init/checkout + connection & credentials subcommands
 - `src/commands/policy_set.rs`: PolicySet item CRUD/definition, beta policy-rule CRUD/replacement, and capacity activation
+- `src/commands/managed_identity.rs`: Fabric managed identity CRUD, public definitions, Entra IDs, and bound-item listing
+- `src/commands/workspace/networking.rs`: workspace network policies plus outbound IP firewall rule CRUD/bulk-create
+- `src/commands/warehouse/settings.rs`: workspace-wide warehouse/SQL endpoint connection mode reads and updates
 - `src/commands/admin/policy_sets.rs`: tenant PolicySet activation/deactivation and beta active-set lookup
 - `src/commands/git/branch_out.rs`: branch-out (create/recycle a feature workspace from a branch)
 - `src/commands/git/relation.rs`: relation list/create/delete (Git WorkspaceRelations Preview API — base/branch links between workspaces)
@@ -308,6 +311,7 @@
 - `tests/e2e_spark.rs`: Spark settings and pool tests
 - `tests/e2e_capacity.rs`: Capacity list/show, surge-protection/overage wiremock, and ARM dry-run tests
 - `tests/e2e_policy_set.rs`: PolicySet dry-run, validation, beta-query, wiremock, and live active-capacity tests
+- `tests/e2e_managed_identity.rs`: Fabric managed identity dry-run, definition-format, and bindings endpoint tests
 - `tests/e2e_onelake_security.rs`: OneLake security tests
 - `tests/e2e_managed_private_endpoint.rs`: Managed private endpoint tests
 - `tests/e2e_admin.rs`: Admin API tests (63 tests: listing, tag lifecycle, domain lifecycle, dry-run validations, sharing links, labels, external data shares)

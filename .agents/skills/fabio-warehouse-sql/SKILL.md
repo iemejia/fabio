@@ -46,6 +46,7 @@ Manage warehouses and run SQL queries
 | `fabio warehouse get-audit-settings` | no | Get SQL audit settings for a warehouse |
 | `fabio warehouse get-definition` | no | Get the warehouse public definition |
 | `fabio warehouse get-retention` | no | Report the configured data-retention (time-travel) period, in days |
+| `fabio warehouse get-settings` | no | Get workspace-level warehouse and SQL analytics endpoint settings |
 | `fabio warehouse get-sql-pools-config` | no | Get SQL pools configuration for a workspace (requires workspace Admin) |
 | `fabio warehouse list` | no | List warehouses in a workspace |
 | `fabio warehouse list-restore-points` | no | List restore points for a warehouse |
@@ -61,6 +62,7 @@ Manage warehouses and run SQL queries
 | `fabio warehouse query` | yes | Execute a SQL query against a warehouse or SQL endpoint |
 | `fabio warehouse restore-to-point` | yes | Restore a warehouse to a restore point |
 | `fabio warehouse set-audit-actions` | yes | Set audit actions and groups for a warehouse |
+| `fabio warehouse set-connection-mode` | yes | Set the SQL connection mode for every warehouse and SQL analytics endpoint in a workspace |
 | `fabio warehouse set-retention` | yes | Configure the data-retention (time-travel) period, in days (1-120) |
 | `fabio warehouse show` | no | Show details of a warehouse |
 | `fabio warehouse show-restore-point` | no | Show details of a restore point |

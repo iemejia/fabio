@@ -67,17 +67,18 @@ pub const DEPLOY_ORDER: &[&str] = &[
     "GraphQuerySet",                         // fabio-only
     "DigitalTwinBuilder",                    // fabio-only
     "DigitalTwinBuilderFlow",                // fabio-only
-    "DataAgent",      // fabric-cicd 27 (after GraphModel — a DataAgent data source)
-    "MLExperiment",   // fabric-cicd 28
-    "MLModel",        // fabio-only (after MLExperiment)
-    "Map",            // fabric-cicd 29
-    "Plan",           // fabio-only (after Map; standalone item)
-    "DeploymentPlan", // fabio-only (CI/CD orchestration item)
-    "PolicySet",      // fabio-only (governance definition)
-    "Connection",     // fabio-only (cross-cutting, last)
-    "OrgApp",         // fabio-only
-    "OrgAppAudience", // fabio-only
-    "Share",          // fabio-only (after shareable artifacts)
+    "DataAgent",       // fabric-cicd 27 (after GraphModel — a DataAgent data source)
+    "MLExperiment",    // fabric-cicd 28
+    "MLModel",         // fabio-only (after MLExperiment)
+    "Map",             // fabric-cicd 29
+    "Plan",            // fabio-only (after Map; standalone item)
+    "DeploymentPlan",  // fabio-only (CI/CD orchestration item)
+    "PolicySet",       // fabio-only (governance definition)
+    "ManagedIdentity", // fabio-only (outbound authentication identity)
+    "Connection",      // fabio-only (cross-cutting, last)
+    "OrgApp",          // fabio-only
+    "OrgAppAudience",  // fabio-only
+    "Share",           // fabio-only (after shareable artifacts)
 ];
 
 /// Returns the deploy priority for a given item type.
@@ -423,8 +424,8 @@ mod tests {
         // Guard against accidental additions/removals — update this if DEPLOY_ORDER changes
         assert_eq!(
             DEPLOY_ORDER.len(),
-            55,
-            "DEPLOY_ORDER should have 55 entries; update this test if intentionally changed"
+            56,
+            "DEPLOY_ORDER should have 56 entries; update this test if intentionally changed"
         );
     }
 

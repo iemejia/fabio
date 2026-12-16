@@ -157,6 +157,10 @@ const ITEM_SCHEMAS: &[(&str, &str)] = &[
     ),
     ("PolicySet", include_str!("data/schemas/policy_set.json")),
     (
+        "ManagedIdentity",
+        include_str!("data/schemas/managed_identity.json"),
+    ),
+    (
         "SQLDatabase",
         include_str!("data/schemas/sql_database.json"),
     ),

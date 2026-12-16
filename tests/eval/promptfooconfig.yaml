@@ -44,6 +44,48 @@ defaultTest:
     skill_content: "file://../../.agents/skills/fabio/SKILL.md"
 
 tests:
+  - description: "Managed identity: create item and inspect bindings"
+    vars:
+      skill_content: "file://../../.agents/skills/fabio-admin/SKILL.md"
+      user_query: "Create a Fabric managed identity named Analytics identity in workspace $WS, then show which Fabric items use it."
+    assert:
+      - type: icontains
+        value: "managed-identity create"
+      - type: icontains
+        value: "--workspace"
+      - type: icontains
+        value: "--name"
+      - type: icontains
+        value: "managed-identity list-bindings"
+
+  - description: "Outbound firewall: preserve PascalCase type and status opt-in"
+    vars:
+      skill_content: "file://../../.agents/skills/fabio-admin/SKILL.md"
+      user_query: "Preview allowing db.example.com on SQL port 1433 through workspace $WS outbound IP firewall, then list enforcement status."
+    assert:
+      - type: icontains
+        value: "workspace create-outbound-ip-firewall-rule"
+      - type: contains
+        value: "--type Fqdn"
+      - type: icontains
+        value: "--dry-run"
+      - type: icontains
+        value: "--include-status"
+
+  - description: "Warehouse connection mode: use workspace-wide settings command"
+    vars:
+      skill_content: "file://../../.agents/skills/fabio-warehouse-sql/SKILL.md"
+      user_query: "Show the SQL connection mode for Fabric workspace $WS, then preview switching all warehouse and SQL endpoint connections to Direct."
+    assert:
+      - type: icontains
+        value: "warehouse get-settings"
+      - type: icontains
+        value: "warehouse set-connection-mode"
+      - type: contains
+        value: "--connection-mode Direct"
+      - type: icontains
+        value: "--dry-run"
+
   - description: "Project Osmos: real upstream interface is not built-in lifecycle or execution consent"
     vars:
       skill_content: "file://../../.agents/skills/fabio-data-engineering/SKILL.md"

@@ -168,6 +168,109 @@ pub(super) async fn delete_materialized_views_schedule(
     Ok(())
 }
 
+pub(super) async fn list_materialized_views_job_instances(
+    cli: &Cli,
+    client: &FabricClient,
+    workspace: &str,
+    id: &str,
+) -> Result<()> {
+    let response = client
+        .get_list(
+            &format!(
+                "/workspaces/{workspace}/lakehouses/{id}/jobs/refreshMaterializedLakeViews/instances"
+            ),
+            "value",
+            cli.all,
+            cli.continuation_token.as_deref(),
+        )
+        .await
+        .map_err(|e| {
+            enrich_forbidden(
+                e,
+                "lakehouse list-materialized-views-job-instances",
+                "Viewer",
+            )
+        })?;
+    output::render_list_with_token(
+        cli,
+        &response.items,
+        &[
+            "id",
+            "status",
+            "invokeType",
+            "properties.displayName",
+            "properties.settings.refreshMode",
+            "properties.mlvSummary.totalCount",
+            "properties.mlvSummary.failedCount",
+            "startTimeUtc",
+            "endTimeUtc",
+        ],
+        &[
+            "ID",
+            "STATUS",
+            "INVOKE TYPE",
+            "DISPLAY NAME",
+            "REFRESH MODE",
+            "TOTAL",
+            "FAILED",
+            "START",
+            "END",
+        ],
+        "id",
+        response.continuation_token.as_deref(),
+    );
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn query_materialized_view_execution_details(
+    cli: &Cli,
+    client: &FabricClient,
+    workspace: &str,
+    id: &str,
+    job_instance_id: &str,
+    materialized_view_workspace: Option<&str>,
+    materialized_view_lakehouse: Option<&str>,
+    schema_name: &str,
+    name: &str,
+) -> Result<()> {
+    crate::client::validate_uuid(workspace, "--workspace")?;
+    crate::client::validate_uuid(id, "--id")?;
+    crate::client::validate_uuid(job_instance_id, "--job-instance-id")?;
+    let view_workspace = materialized_view_workspace.unwrap_or(workspace);
+    let view_lakehouse = materialized_view_lakehouse.unwrap_or(id);
+    crate::client::validate_uuid(view_workspace, "--materialized-view-workspace")?;
+    crate::client::validate_uuid(view_lakehouse, "--materialized-view-lakehouse")?;
+    let body = serde_json::json!({
+        "materializedLakeView": {
+            "lakehouse": {
+                "referenceType": "ById",
+                "workspaceId": view_workspace,
+                "itemId": view_lakehouse,
+            },
+            "schemaName": schema_name,
+            "name": name,
+        }
+    });
+    let data = client
+        .post_readonly(
+            &format!(
+                "/workspaces/{workspace}/lakehouses/{id}/jobs/refreshMaterializedLakeViews/instances/{job_instance_id}/queryMaterializedLakeViewExecutionDetails"
+            ),
+            &body,
+        )
+        .await
+        .map_err(|e| {
+            enrich_forbidden(
+                e,
+                "lakehouse query-materialized-view-execution-details",
+                "Viewer",
+            )
+        })?;
+    output::render_object(cli, &data, "status");
+    Ok(())
+}
+
 // ─── Table Maintenance ───────────────────────────────────────────────────────
 
 pub(super) async fn run_table_maintenance(

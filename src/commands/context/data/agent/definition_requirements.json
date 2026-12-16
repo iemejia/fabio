@@ -101,6 +101,12 @@
       "format": "Beta",
       "note": "Policy sets use the Beta definition format. policySet.json contains properties.scope and policyRules; the API limits each policy type to 50 rules."
     },
+    "ManagedIdentity": {
+      "requiredParts": ["exportedDefinition.json"],
+      "optionalParts": [".platform"],
+      "format": "FabricManagedIdentity",
+      "note": "Fabric managed identity definitions use format FabricManagedIdentity. exportedDefinition.json contains an empty JSON object; .platform is optional metadata and can be applied with --update-metadata."
+    },
     "GraphModel": {
       "requiredParts": ["graphType.json", "dataSources.json", "graphDefinition.json", "stylingConfiguration.json"],
       "optionalParts": ["graphSettings.json", ".platform"],

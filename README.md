@@ -285,9 +285,29 @@ fabio warehouse query --workspace <ws> --id <warehouse-id> --via-mcp \
 
 # 14. Print the remote MCP server URL for an external MCP client (VS Code, Copilot)
 fabio warehouse mcp-url --workspace <ws> --id <warehouse-id>
+
+# 15. Inspect or change the workspace-wide SQL connection path (preview)
+fabio warehouse get-settings --workspace <ws>
+fabio warehouse set-connection-mode --workspace <ws> --connection-mode Proxy --dry-run
 ```
 
-That's it -- from sign-in to queryable Delta tables in 7 commands. Steps 8-14 add execution plans, live query monitoring, schema discovery, `COPY INTO` bulk load, remote-MCP execution, and the MCP server URL for external agents.
+That's it -- from sign-in to queryable Delta tables in 7 commands. Steps 8-15 add execution plans, live query monitoring, schema discovery, `COPY INTO` bulk load, remote-MCP execution, the MCP server URL for external agents, and workspace-wide SQL connection mode.
+
+### Fabric managed identities and outbound firewall rules
+
+```bash
+# Create an item-scoped Fabric managed identity for outbound authentication
+fabio managed-identity create --workspace <ws> --name "Analytics identity" --dry-run
+
+# Read the Entra application/service-principal IDs and inspect bound Fabric items
+fabio managed-identity show --workspace <ws> --id <identity-id>
+fabio managed-identity list-bindings --workspace <ws> --id <identity-id>
+
+# Manage OAP outbound IP firewall rules (outbound defaultAction must already be Deny)
+fabio workspace create-outbound-ip-firewall-rule --workspace <ws> \
+  --type Fqdn --host db.example.com --ports "1433,8000-8080" --dry-run
+fabio workspace list-outbound-ip-firewall-rules --workspace <ws> --include-status
+```
 
 ### Cosmos DB NoSQL data plane
 
@@ -363,7 +383,7 @@ Error codes: `AUTH_REQUIRED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITE
 
 ## Commands
 
-81 command groups with 860+ subcommands covering the full Fabric REST API surface. Use the built-in introspection to discover commands:
+90 command groups with 1,280+ subcommands covering the full Fabric REST API surface. Use the built-in introspection to discover commands:
 
 ```bash
 # Compact index of all groups + subcommand names
@@ -515,7 +535,7 @@ The helper creates a compatible registration with redirects and delegated permis
 
 ## Shell Completions
 
-Generate tab-completion scripts for your shell. Completions cover all 81 command groups, 860+ subcommands, and their flags.
+Generate tab-completion scripts for your shell. Completions cover all 90 command groups, 1,280+ subcommands, and their flags.
 
 ### Bash
 
