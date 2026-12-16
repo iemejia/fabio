@@ -82,6 +82,67 @@ fn test_update_outbound_ip_firewall_rule_requires_fields() {
         ));
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_delete_outbound_ip_firewall_rule_rejects_malformed_workspace() {
+    let server = MockServer::start().await;
+    for suffix in ["#", "?x=1"] {
+        let workspace = format!("aaaaaaaa-1111-2222-3333-444444444444{suffix}");
+        for dry_run in [false, true] {
+            let mut command = common::mock_fabio(&server);
+            command.args([
+                "workspace",
+                "delete-outbound-ip-firewall-rule",
+                "--workspace",
+                &workspace,
+                "--rule-id",
+                OUTBOUND_RULE,
+            ]);
+            if dry_run {
+                command.arg("--dry-run");
+            }
+            command
+                .assert()
+                .failure()
+                .stderr(predicate::str::contains("--workspace must be a valid UUID"));
+        }
+    }
+    assert_eq!(server.received_requests().await.unwrap().len(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_delete_outbound_ip_firewall_rule_valid_workspace() {
+    let server = MockServer::start().await;
+    let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+    Mock::given(method("DELETE"))
+        .and(path(format!(
+            "/workspaces/{workspace}/networking/communicationPolicy/outbound/ipFirewallRules/{OUTBOUND_RULE}"
+        )))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    for dry_run in [true, false] {
+        let mut command = common::mock_fabio(&server);
+        command.args([
+            "workspace",
+            "delete-outbound-ip-firewall-rule",
+            "--workspace",
+            workspace,
+            "--rule-id",
+            OUTBOUND_RULE,
+        ]);
+        if dry_run {
+            command.arg("--dry-run");
+        }
+        let output = command.assert().success();
+        if dry_run {
+            let json = parse_json(&output);
+            assert_eq!(json["data"]["destructive"], true);
+            assert_eq!(json["data"]["details"]["workspace"], workspace);
+        }
+    }
+}
+
 #[tokio::test]
 async fn test_list_outbound_ip_firewall_rules_includes_status() {
     let server = MockServer::start().await;

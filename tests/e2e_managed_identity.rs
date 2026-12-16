@@ -95,6 +95,39 @@ async fn test_list_bindings_sets_preview_query() {
     assert_eq!(data[0]["itemDisplayName"], "Daily ingest");
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_list_bindings_plain_output_item_ids() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/workspaces/{WORKSPACE}/managedIdentities/{IDENTITY}/bindings"
+        )))
+        .and(query_param("preview", "true"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "value": [
+                {"item": {"itemId": "cccccccc-1111-2222-3333-444444444444"}},
+                {"item": {"itemId": "dddddddd-1111-2222-3333-444444444444"}}
+            ]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    mock_fabio(&server)
+        .args([
+            "managed-identity",
+            "list-bindings",
+            "--workspace",
+            WORKSPACE,
+            "--id",
+            IDENTITY,
+            "--output",
+            "plain",
+        ])
+        .assert()
+        .success()
+        .stdout("cccccccc-1111-2222-3333-444444444444\ndddddddd-1111-2222-3333-444444444444\n");
+}
+
 #[tokio::test]
 async fn test_get_definition_sends_format_query() {
     let server = MockServer::start().await;
