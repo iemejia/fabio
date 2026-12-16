@@ -241,17 +241,7 @@ pub(super) async fn query_materialized_view_execution_details(
     let view_lakehouse = materialized_view_lakehouse.unwrap_or(id);
     crate::client::validate_uuid(view_workspace, "--materialized-view-workspace")?;
     crate::client::validate_uuid(view_lakehouse, "--materialized-view-lakehouse")?;
-    let body = serde_json::json!({
-        "materializedLakeView": {
-            "lakehouse": {
-                "referenceType": "ById",
-                "workspaceId": view_workspace,
-                "itemId": view_lakehouse,
-            },
-            "schemaName": schema_name,
-            "name": name,
-        }
-    });
+    let body = materialized_view_execution_body(view_workspace, view_lakehouse, schema_name, name);
     let data = client
         .post_readonly(
             &format!(
@@ -269,6 +259,21 @@ pub(super) async fn query_materialized_view_execution_details(
         })?;
     output::render_object(cli, &data, "status");
     Ok(())
+}
+
+fn materialized_view_execution_body(
+    workspace: &str,
+    lakehouse: &str,
+    schema: &str,
+    name: &str,
+) -> Value {
+    serde_json::json!({
+        "materializedLakeView": {
+            "lakehouse": {"referenceType": "ById", "workspaceId": workspace, "itemId": lakehouse},
+            "schemaName": schema,
+            "name": name,
+        }
+    })
 }
 
 // ─── Table Maintenance ───────────────────────────────────────────────────────
@@ -610,4 +615,21 @@ async fn table_schema_via_delta_log(
         "Schema metadata may only exist in Parquet checkpoint files (tables with 10+ commits). Try querying the table directly with: fabio lakehouse query",
     )
     .into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn execution_body_keeps_schema_and_view_name_as_separate_fields() {
+        let body =
+            materialized_view_execution_body("workspace", "lakehouse", "Sales Ops", "Daily.Total");
+        let view = &body["materializedLakeView"];
+        assert_eq!(view["lakehouse"]["referenceType"], "ById");
+        assert_eq!(view["lakehouse"]["workspaceId"], "workspace");
+        assert_eq!(view["lakehouse"]["itemId"], "lakehouse");
+        assert_eq!(view["schemaName"], "Sales Ops");
+        assert_eq!(view["name"], "Daily.Total");
+    }
 }

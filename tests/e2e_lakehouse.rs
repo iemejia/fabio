@@ -1433,13 +1433,15 @@ async fn test_list_materialized_views_job_instances_response_shape() {
                     "displayName": "Nightly refresh",
                     "mlvSummary": {"totalCount": 2, "completedCount": 2}
                 }
-            }]
+            }],
+            "continuationToken": "next-page"
         })))
         .expect(1)
         .mount(&server)
         .await;
     let output = common::mock_fabio(&server)
         .args([
+            "--readonly",
             "lakehouse",
             "list-materialized-views-job-instances",
             "--workspace",
@@ -1451,6 +1453,11 @@ async fn test_list_materialized_views_job_instances_response_shape() {
         .success();
     let json = parse_json(&output);
     assert_eq!(extract_data(&json)[0]["status"], "Completed");
+    assert_eq!(
+        extract_data(&json)[0]["properties"]["mlvSummary"]["completedCount"],
+        2
+    );
+    assert_eq!(json["continuationToken"], "next-page");
 }
 
 #[tokio::test]
@@ -1484,6 +1491,7 @@ async fn test_query_materialized_view_execution_details_serializes_reference() {
         .await;
     let output = common::mock_fabio(&server)
         .args([
+            "--readonly",
             "lakehouse",
             "query-materialized-view-execution-details",
             "--workspace",
@@ -1503,6 +1511,54 @@ async fn test_query_materialized_view_execution_details_serializes_reference() {
     assert_eq!(extract_data(&json)["status"], "Completed");
 }
 
+#[tokio::test]
+async fn test_query_materialized_view_execution_details_accepts_cross_workspace_reference() {
+    let server = MockServer::start().await;
+    let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+    let lakehouse = "bbbbbbbb-1111-2222-3333-444444444444";
+    let view_workspace = "cccccccc-1111-2222-3333-444444444444";
+    let view_lakehouse = "eeeeeeee-1111-2222-3333-444444444444";
+    Mock::given(method("POST"))
+        .and(path(format!(
+            "/workspaces/{workspace}/lakehouses/{lakehouse}/jobs/refreshMaterializedLakeViews/instances/{MLV_JOB_INSTANCE}/queryMaterializedLakeViewExecutionDetails"
+        )))
+        .and(body_json(serde_json::json!({
+            "materializedLakeView": {
+                "lakehouse": {"referenceType": "ById", "workspaceId": view_workspace, "itemId": view_lakehouse},
+                "schemaName": "dbo", "name": "summary"
+            }
+        })))
+        .respond_with(ResponseTemplate::new(404).set_body_json(serde_json::json!({
+            "errorCode": "MaterializedLakeViewNotFound", "message": "View not found in this run"
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let output = common::mock_fabio(&server)
+        .args([
+            "--readonly",
+            "lakehouse",
+            "query-materialized-view-execution-details",
+            "--workspace",
+            workspace,
+            "--id",
+            lakehouse,
+            "--job-instance-id",
+            MLV_JOB_INSTANCE,
+            "--materialized-view-workspace",
+            view_workspace,
+            "--materialized-view-lakehouse",
+            view_lakehouse,
+            "--schema-name",
+            "dbo",
+            "--name",
+            "summary",
+        ])
+        .assert()
+        .failure();
+    assert_eq!(common::parse_error(&output)["error"]["code"], "NOT_FOUND");
+}
+
 #[test]
 #[ignore = "requires live Fabric tenant"]
 #[serial]
@@ -1519,6 +1575,41 @@ fn lakehouse_list_materialized_views_job_instances_live() {
         ])
         .assert()
         .success();
+}
+
+#[test]
+#[ignore = "requires FABIO_TEST_SOURCE_WORKSPACE, FABIO_TEST_SOURCE_LAKEHOUSE, and a completed MLV run (FABIO_TEST_MLV_JOB_INSTANCE, FABIO_TEST_MLV_SCHEMA, FABIO_TEST_MLV_NAME)"]
+#[serial]
+fn lakehouse_query_materialized_view_execution_details_live() {
+    let workspace = std::env::var("FABIO_TEST_SOURCE_WORKSPACE").unwrap();
+    let lakehouse = std::env::var("FABIO_TEST_SOURCE_LAKEHOUSE").unwrap();
+    let job = std::env::var("FABIO_TEST_MLV_JOB_INSTANCE").unwrap();
+    let schema = std::env::var("FABIO_TEST_MLV_SCHEMA").unwrap();
+    let name = std::env::var("FABIO_TEST_MLV_NAME").unwrap();
+    let output = fabio()
+        .args([
+            "--wrap-untrusted",
+            "--readonly",
+            "lakehouse",
+            "query-materialized-view-execution-details",
+            "--workspace",
+            &workspace,
+            "--id",
+            &lakehouse,
+            "--job-instance-id",
+            &job,
+            "--schema-name",
+            &schema,
+            "--name",
+            &name,
+        ])
+        .timeout(std::time::Duration::from_mins(2))
+        .assert()
+        .success();
+    let json = parse_json(&output);
+    let result = extract_data(&json);
+    assert_eq!(result["status"], "Completed");
+    assert!(matches!(result["kind"].as_str(), Some("Sql" | "PySpark")));
 }
 
 // ─── Table Health ────────────────────────────────────────────────────────────

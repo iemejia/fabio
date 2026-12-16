@@ -276,6 +276,26 @@ pub(super) async fn update_outbound_ip_firewall_rule(
     ports: Option<&str>,
 ) -> Result<()> {
     crate::client::validate_uuid(rule_id, "--rule-id")?;
+    let body = outbound_ip_firewall_update_body(rule_type, host, ports)?;
+    if output::dry_run_guard(cli, "workspace update-outbound-ip-firewall-rule", &body) {
+        return Ok(());
+    }
+    let data = client
+        .patch(
+            &format!("/workspaces/{workspace}/{OUTBOUND_IP_FIREWALL_RULES_PATH}/{rule_id}"),
+            &body,
+        )
+        .await
+        .map_err(|e| enrich_forbidden(e, "workspace update-outbound-ip-firewall-rule", "Admin"))?;
+    output::render_object(cli, &data, "id");
+    Ok(())
+}
+
+fn outbound_ip_firewall_update_body(
+    rule_type: Option<OutboundIpFirewallRuleType>,
+    host: Option<&str>,
+    ports: Option<&str>,
+) -> Result<Value> {
     if host.is_none() && ports.is_none() {
         return Err(FabioError::with_hint(
             ErrorCode::InvalidInput,
@@ -302,18 +322,7 @@ pub(super) async fn update_outbound_ip_firewall_rule(
     if let Some(value) = ports {
         body["ports"] = Value::from(value);
     }
-    if output::dry_run_guard(cli, "workspace update-outbound-ip-firewall-rule", &body) {
-        return Ok(());
-    }
-    let data = client
-        .patch(
-            &format!("/workspaces/{workspace}/{OUTBOUND_IP_FIREWALL_RULES_PATH}/{rule_id}"),
-            &body,
-        )
-        .await
-        .map_err(|e| enrich_forbidden(e, "workspace update-outbound-ip-firewall-rule", "Admin"))?;
-    output::render_object(cli, &data, "id");
-    Ok(())
+    Ok(body)
 }
 
 pub(super) async fn delete_outbound_ip_firewall_rule(
@@ -592,5 +601,24 @@ mod tests {
     fn firewall_rule_type_preserves_wire_casing() {
         assert_eq!(OutboundIpFirewallRuleType::Fqdn.as_str(), "Fqdn");
         assert_eq!(OutboundIpFirewallRuleType::Ipv4.as_str(), "Ipv4");
+    }
+
+    #[test]
+    fn firewall_rule_update_preserves_partial_fields() {
+        assert_eq!(
+            outbound_ip_firewall_update_body(None, None, Some("443")).unwrap(),
+            serde_json::json!({"ports": "443"})
+        );
+        assert_eq!(
+            outbound_ip_firewall_update_body(
+                Some(OutboundIpFirewallRuleType::Fqdn),
+                Some("db.example.com"),
+                None
+            )
+            .unwrap(),
+            serde_json::json!({"type": "Fqdn", "host": "db.example.com"})
+        );
+        assert!(outbound_ip_firewall_update_body(None, Some("db.example.com"), None).is_err());
+        assert!(outbound_ip_firewall_update_body(None, None, None).is_err());
     }
 }
