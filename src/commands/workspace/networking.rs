@@ -322,6 +322,7 @@ pub(super) async fn delete_outbound_ip_firewall_rule(
     workspace: &str,
     rule_id: &str,
 ) -> Result<()> {
+    crate::client::validate_uuid(workspace, "--workspace")?;
     crate::client::validate_uuid(rule_id, "--rule-id")?;
     if output::dry_run_guard(
         cli,

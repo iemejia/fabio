@@ -610,11 +610,17 @@ pub fn annotate_destructive_preview(preview: &mut Value, destructive: bool) {
 /// Print one item in plain mode: the `plain_key` field if the item is an object
 /// that has it, otherwise the item value itself.
 fn render_plain_item(item: &Value, plain_key: &str) {
-    if let Some(val) = item.get(plain_key) {
-        println!("{}", format_value(val));
-    } else {
-        println!("{}", format_value(item));
-    }
+    println!("{}", format_value(plain_item_value(item, plain_key)));
+}
+
+fn plain_item_value<'a>(item: &'a Value, plain_key: &str) -> &'a Value {
+    item.get(plain_key)
+        .or_else(|| {
+            plain_key
+                .split('.')
+                .try_fold(item, |value, part| value.get(part))
+        })
+        .unwrap_or(item)
 }
 
 /// Render a (possibly query-projected) value in plain mode. Arrays print one
@@ -1724,6 +1730,18 @@ mod tests {
     }
 
     // ─── resolve_nested tests ────────────────────────────────────────────────
+
+    #[test]
+    fn plain_item_value_resolves_nested_and_preserves_fallbacks() {
+        let obj = serde_json::json!({"item": {"itemId": "123", "empty": null}});
+        assert_eq!(plain_item_value(&obj, "item.itemId"), "123");
+        assert_eq!(plain_item_value(&obj, "item.empty"), &Value::Null);
+        assert_eq!(plain_item_value(&obj, "item.missing"), &obj);
+        let literal = serde_json::json!({"item.itemId": "literal", "item": {"itemId": "nested"}});
+        assert_eq!(plain_item_value(&literal, "item.itemId"), "literal");
+        let scalar = serde_json::json!("value");
+        assert_eq!(plain_item_value(&scalar, "item.itemId"), &scalar);
+    }
 
     #[test]
     fn resolve_nested_simple_key() {
