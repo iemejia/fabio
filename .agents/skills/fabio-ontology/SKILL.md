@@ -117,7 +117,7 @@ Manage graph models (knowledge graph)
 | `fabio graph-model get-queryable-graph-type` | no | Get the queryable graph type |
 | `fabio graph-model initialize` | yes | Initialize a graph model for querying (portal-only operation) |
 | `fabio graph-model list` | no | List graph models in a workspace |
-| `fabio graph-model refresh-graph` | yes | Trigger a graph refresh job |
+| `fabio graph-model refresh-graph` | yes | Trigger a graph refresh job (requires execute permission on the graph model) |
 | `fabio graph-model show` | no | Show details of a graph model |
 | `fabio graph-model update` | yes | Update graph model properties (name and/or description) |
 | `fabio graph-model update-definition` | yes | Update the definition of a graph model |

@@ -3,11 +3,17 @@
 
 mod common;
 
+use wiremock::matchers::{body_json, method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+const MLV_JOB_INSTANCE: &str = "dddddddd-1111-2222-3333-444444444444";
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn semantic_view_list_preserves_beta_page_size_and_continuation() {
     use serde_json::json;
     use wiremock::matchers::{method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
+
     let server = MockServer::start().await;
     let workspace = "00000000-0000-0000-0000-000000000001";
     let lakehouse = "00000000-0000-0000-0000-000000000002";
@@ -1407,6 +1413,112 @@ fn lakehouse_get_materialized_views_schedule_not_found() {
         stderr.contains("ScheduleNotFound") || stderr.contains("not found"),
         "expected a clean schedule-not-found error, got: {stderr}"
     );
+}
+
+#[tokio::test]
+async fn test_list_materialized_views_job_instances_response_shape() {
+    let server = MockServer::start().await;
+    let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+    let lakehouse = "bbbbbbbb-1111-2222-3333-444444444444";
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/workspaces/{workspace}/lakehouses/{lakehouse}/jobs/refreshMaterializedLakeViews/instances"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "value": [{
+                "id": MLV_JOB_INSTANCE,
+                "status": "Completed",
+                "invokeType": "Manual",
+                "properties": {
+                    "displayName": "Nightly refresh",
+                    "mlvSummary": {"totalCount": 2, "completedCount": 2}
+                }
+            }]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let output = common::mock_fabio(&server)
+        .args([
+            "lakehouse",
+            "list-materialized-views-job-instances",
+            "--workspace",
+            workspace,
+            "--id",
+            lakehouse,
+        ])
+        .assert()
+        .success();
+    let json = parse_json(&output);
+    assert_eq!(extract_data(&json)[0]["status"], "Completed");
+}
+
+#[tokio::test]
+async fn test_query_materialized_view_execution_details_serializes_reference() {
+    let server = MockServer::start().await;
+    let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+    let lakehouse = "bbbbbbbb-1111-2222-3333-444444444444";
+    Mock::given(method("POST"))
+        .and(path(format!(
+            "/workspaces/{workspace}/lakehouses/{lakehouse}/jobs/refreshMaterializedLakeViews/instances/{MLV_JOB_INSTANCE}/queryMaterializedLakeViewExecutionDetails"
+        )))
+        .and(body_json(serde_json::json!({
+            "materializedLakeView": {
+                "lakehouse": {
+                    "referenceType": "ById",
+                    "workspaceId": workspace,
+                    "itemId": lakehouse
+                },
+                "schemaName": "sales",
+                "name": "dailyRevenue"
+            }
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "kind": "Sql",
+            "refreshType": "Optimal",
+            "status": "Completed",
+            "durationMs": 42
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let output = common::mock_fabio(&server)
+        .args([
+            "lakehouse",
+            "query-materialized-view-execution-details",
+            "--workspace",
+            workspace,
+            "--id",
+            lakehouse,
+            "--job-instance-id",
+            MLV_JOB_INSTANCE,
+            "--schema-name",
+            "sales",
+            "--name",
+            "dailyRevenue",
+        ])
+        .assert()
+        .success();
+    let json = parse_json(&output);
+    assert_eq!(extract_data(&json)["status"], "Completed");
+}
+
+#[test]
+#[ignore = "requires live Fabric tenant"]
+#[serial]
+fn lakehouse_list_materialized_views_job_instances_live() {
+    let cfg = TestConfig::from_env();
+    fabio()
+        .args([
+            "lakehouse",
+            "list-materialized-views-job-instances",
+            "--workspace",
+            &cfg.source_workspace,
+            "--id",
+            &cfg.source_lakehouse,
+        ])
+        .assert()
+        .success();
 }
 
 // ─── Table Health ────────────────────────────────────────────────────────────

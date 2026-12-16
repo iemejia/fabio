@@ -44,13 +44,24 @@
               "provisioningState": "Succeeded",
               "connectionState": { "status": "Approved", "actionsRequired": "None" }
             }
-          ]
+          ],
+          "ipFirewall": {
+            "rules": [
+              {
+                "id": "00000000-0000-0000-0000-000000000003",
+                "type": "Fqdn",
+                "host": "db.example.com",
+                "ports": "1433",
+                "status": "Active"
+              }
+            ]
+          }
         }
       }
     ],
     "count": 1
   },
-  "notes": "GA endpoint: GET /admin/workspaces/networking/communicationpolicies. Paginated (--all follows the continuation token). --filter supports only inbound/outbound publicAccessRules defaultAction eq 'deny' (optionally combined with 'or'); an unsupported property returns InvalidFilterExpression. defaultAction is Allow or Deny — Deny on outbound.publicAccessRules means Outbound Access Protection is enabled for that workspace. The table view surfaces INBOUND PUBLIC / OUTBOUND PUBLIC default actions; use --output json for the full firewall/connection/gateway/Git/managed-private-endpoint detail. Read-only: use the per-workspace fabio workspace get/set-*-policy and get/set-outbound-* commands to change a specific workspace's configuration.",
+  "notes": "GA endpoint: GET /admin/workspaces/networking/communicationpolicies. Paginated (--all follows the continuation token). --filter supports only inbound/outbound publicAccessRules defaultAction eq 'deny' (optionally combined with 'or'); an unsupported property returns InvalidFilterExpression. defaultAction is Allow or Deny — Deny on outbound.publicAccessRules means Outbound Access Protection is enabled for that workspace. The table view surfaces INBOUND PUBLIC / OUTBOUND PUBLIC default actions; use --output json for the full firewall/connection/gateway/Git/managed-private-endpoint/outbound-IP-firewall detail. Read-only: use the per-workspace fabio workspace get/set-*-policy and outbound IP firewall commands to change a specific workspace's configuration.",
   "query_examples": [
     {"query": "[?outbound.publicAccessRules.defaultAction=='Deny'].workspaceName", "description": "Workspaces with Outbound Access Protection (default-deny outbound) enabled."},
     {"query": "[?inbound.publicAccessRules.defaultAction=='Deny'].{ws: workspaceName, firewall: inbound.firewall.rules[*].value}", "description": "Inbound-restricted workspaces and their allowed IP ranges."},

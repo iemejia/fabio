@@ -49,6 +49,7 @@ pub mod kql_utils;
 pub mod label;
 pub mod lakehouse;
 pub mod lro;
+pub mod managed_identity;
 pub mod managed_private_endpoint;
 pub mod map;
 pub mod mcp;
@@ -231,6 +232,9 @@ pub async fn execute(cli: Cli) -> Result<()> {
         Command::Plan { command } => plan::execute(&cli, &client, command).await,
         Command::Monitoring { command } => monitoring::execute(&cli, &client, command).await,
         Command::PolicySet { command } => policy_set::execute(&cli, &client, command).await,
+        Command::ManagedIdentity { command } => {
+            managed_identity::execute(&cli, &client, command).await
+        }
         Command::GraphQuerySet { command } => {
             graph_query_set::execute(&cli, &client, command).await
         }
@@ -500,6 +504,7 @@ fn extract_command_path(cli: &Cli) -> String {
         Command::Plan { .. } => "plan",
         Command::Monitoring { .. } => "monitoring",
         Command::PolicySet { .. } => "policy-set",
+        Command::ManagedIdentity { .. } => "managed-identity",
         Command::Connection { .. } => "connection",
         Command::DeploymentPlan { .. } => "deployment-plan",
         Command::DeploymentPipeline { .. } => "deployment-pipeline",

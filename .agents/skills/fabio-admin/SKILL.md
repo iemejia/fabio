@@ -21,6 +21,7 @@ license: MIT
 - Tenant-wide inventory and settings (requires Fabric admin role).
 - Governance: domains (group workspaces), sensitivity labels.
 - Connectivity: gateways, connections, managed private endpoints.
+- Fabric managed identity items: create identities for outbound authentication, inspect Microsoft Entra application/service-principal IDs, round-trip definitions, and list bound Fabric items.
 
 ## When NOT to use (route elsewhere)
 - Building or transforming data -> use the data-engineer persona.
@@ -40,11 +41,14 @@ Manage workspaces
 | `fabio workspace assign-capacity` | yes | Assign a workspace to a capacity |
 | `fabio workspace assign-encryption` | yes | Assign a Customer-Managed Key (CMK) to a workspace, enabling or rotating encryption |
 | `fabio workspace assign-to-domain` | yes | Assign workspace to a domain |
+| `fabio workspace bulk-create-outbound-ip-firewall-rules` | yes | Create multiple outbound IP firewall rules as an all-or-nothing batch |
 | `fabio workspace clone` | yes | Clone workspace items from one workspace to another using bulk APIs |
 | `fabio workspace create` | yes | Create a new workspace |
 | `fabio workspace create-folder` | yes | Create a folder in a workspace |
+| `fabio workspace create-outbound-ip-firewall-rule` | yes | Create an outbound IP firewall rule |
 | `fabio workspace delete` | yes | Delete a workspace |
 | `fabio workspace delete-folder` | yes | Delete a workspace folder |
+| `fabio workspace delete-outbound-ip-firewall-rule` | yes | Delete an outbound IP firewall rule |
 | `fabio workspace delete-recoverable-item` | yes | Permanently delete a recoverable item |
 | `fabio workspace delete-role-assignment` | yes | Delete a workspace role assignment |
 | `fabio workspace deprovision-identity` | yes | Deprovision a workspace identity |
@@ -64,6 +68,7 @@ Manage workspaces
 | `fabio workspace import-lifecycle-policy` | yes | Import `OneLake` lifecycle policy |
 | `fabio workspace list` | no | List all workspaces |
 | `fabio workspace list-folders` | no | List workspace folders |
+| `fabio workspace list-outbound-ip-firewall-rules` | no | List outbound IP firewall rules (preview; requires outbound access protection) |
 | `fabio workspace list-recoverable-items` | no | List soft-deleted items that are still within their retention period |
 | `fabio workspace list-role-assignments` | no | List workspace role assignments |
 | `fabio workspace modify-access-time-tracking` | yes | Enable or disable `OneLake` file access-time tracking |
@@ -86,12 +91,14 @@ Manage workspaces
 | `fabio workspace set-outbound-gateway-rules` | yes | Set workspace outbound gateway rules (requires OAP enabled) |
 | `fabio workspace show` | no | Show details of a workspace |
 | `fabio workspace show-folder` | no | Show details of a workspace folder |
+| `fabio workspace show-outbound-ip-firewall-rule` | no | Show an outbound IP firewall rule |
 | `fabio workspace show-role-assignment` | no | Show a specific workspace role assignment |
 | `fabio workspace unapply-tags` | yes | Remove tags from a workspace |
 | `fabio workspace unassign-capacity` | yes | Unassign a workspace from its capacity |
 | `fabio workspace unassign-from-domain` | yes | Unassign workspace from its domain |
 | `fabio workspace update` | yes | Update workspace properties (name and/or description) |
 | `fabio workspace update-folder` | yes | Update a workspace folder |
+| `fabio workspace update-outbound-ip-firewall-rule` | yes | Update an outbound IP firewall rule |
 | `fabio workspace update-role-assignment` | yes | Update a workspace role assignment |
 | `fabio workspace update-settings` | yes | Update workspace settings (e.g. enable automatic metadata sync) |
 | `fabio workspace url` | no | Get the Fabric portal URL for a workspace |
@@ -268,6 +275,20 @@ Manage workspace managed private endpoints
 | `fabio managed-private-endpoint list` | no | List managed private endpoints in a workspace |
 | `fabio managed-private-endpoint show` | no | Show details of a managed private endpoint |
 
+### fabio managed-identity
+Manage Fabric managed identity items
+
+| Command | Mutates | Description |
+|---|---|---|
+| `fabio managed-identity create` | yes | Create a Fabric managed identity |
+| `fabio managed-identity delete` | yes | Delete a Fabric managed identity |
+| `fabio managed-identity get-definition` | no | Get the Fabric managed identity public definition |
+| `fabio managed-identity list` | no | List Fabric managed identities in a workspace |
+| `fabio managed-identity list-bindings` | no | List items bound to a Fabric managed identity |
+| `fabio managed-identity show` | no | Show a Fabric managed identity |
+| `fabio managed-identity update` | yes | Update Fabric managed identity metadata |
+| `fabio managed-identity update-definition` | yes | Replace the Fabric managed identity public definition |
+
 ### fabio label
 List and resolve sensitivity labels (from Microsoft Purview via Graph API)
 
@@ -371,6 +392,7 @@ Manage consumer-side Fabric Share Subscriptions
 - Do not assume create-blocked-actor is an idempotent upsert: although the REST spec describes a 200 update response, live duplicate POSTs returned BadRequest, even with a changed expiration policy. List/show to find the actor, then use update-blocked-actor for an existing entry.
 - capacity get-overage-configuration/update-overage-configuration are preview Fabric APIs requiring capacity admin. Thresholds are 0-240000 CU-hours; zero disables overage, and Disabled resets the threshold to zero.
 - PolicySet rule APIs and tenant active lookup require beta=true; fabio supplies it. PolicySet definitions require format Beta and policySet.json. A set supports at most 50 rules per policy type. Use admin deactivate-policy-set for the tenant-active set; policy-set deactivate is for a capacity-scoped activation.
+- Fabric managed identity definitions use format FabricManagedIdentity with exportedDefinition.json containing an empty JSON object. list-bindings requires preview=true, returns all cross-workspace bindings without continuation fields (including workspaces the caller cannot otherwise read), and itemDisplayName can briefly lag an item rename.
 - label list resolves UUIDs to names via Microsoft Graph (needs M365 E5 + InformationProtection.Read).
 - workspace recover-item can partially succeed: a failed child and its descendants remain soft-deleted while independent branches may recover.
 - Customer-Managed Key (CMK) governance: enable/rotate per workspace with 'workspace assign-encryption --key-identifier <versionless Key Vault key URI>' (rotation reuses assign since the URI is versionless), inspect with 'workspace get-encryption', revert to Microsoft-managed keys with 'workspace reset-encryption'. For a tenant-wide audit, 'admin list-workspaces --include encryption' returns each workspace's encryption state and accepts '--encryption-status' (Active/EnableInProgress/DisableInProgress/Failed/Disabled) and '--capacity-id' to scope the view (e.g. find workspaces mid-enablement on one capacity).

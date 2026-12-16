@@ -63,7 +63,7 @@ pub enum JobSchedulerCommand {
         #[arg(long)]
         max_duration: Option<u64>,
     },
-    /// Run an on-demand job for an item
+    /// Run an on-demand job (requires execute permission on the item)
     #[command(display_order = 3)]
     RunOnDemand {
         /// Workspace ID

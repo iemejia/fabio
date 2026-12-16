@@ -120,7 +120,7 @@ pub enum SparkJobDefinitionCommand {
         content: Option<String>,
     },
 
-    /// Run a Spark job definition
+    /// Run a Spark job definition (requires execute permission on the item)
     #[command(display_order = 8)]
     Run {
         /// Workspace ID

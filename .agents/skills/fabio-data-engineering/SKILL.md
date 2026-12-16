@@ -92,7 +92,7 @@ Manage Spark job definitions (batch Spark jobs)
 | `fabio spark-job-definition get-livy-session` | no | Get details of a Livy (Spark) session for a Spark job definition |
 | `fabio spark-job-definition list` | no | List Spark job definitions in a workspace |
 | `fabio spark-job-definition list-livy-sessions` | no | List Livy (Spark) sessions for a Spark job definition |
-| `fabio spark-job-definition run` | yes | Run a Spark job definition |
+| `fabio spark-job-definition run` | yes | Run a Spark job definition (requires execute permission on the item) |
 | `fabio spark-job-definition show` | no | Show details of a Spark job definition |
 | `fabio spark-job-definition update` | yes | Update Spark job definition properties (name and/or description) |
 | `fabio spark-job-definition update-definition` | yes | Update the definition of a Spark job definition |
@@ -188,7 +188,7 @@ Manage item job scheduling (run, cancel, schedules)
 | `fabio job-scheduler get-schedule` | no | Show details of a specific schedule |
 | `fabio job-scheduler list-instances` | no | List job instances for an item |
 | `fabio job-scheduler list-schedules` | no | List schedules for an item job type |
-| `fabio job-scheduler run-on-demand` | yes | Run an on-demand job for an item |
+| `fabio job-scheduler run-on-demand` | yes | Run an on-demand job (requires execute permission on the item) |
 | `fabio job-scheduler update-schedule` | yes | Update an existing schedule |
 
 ### fabio apache-airflow-job

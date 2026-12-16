@@ -1,0 +1,49 @@
+{
+  "type": "ManagedIdentity",
+  "description": "A Fabric managed identity item used by Fabric workloads for outbound authentication.",
+  "create_command": "fabio managed-identity create --workspace <WS> --name <NAME>",
+  "definition_format": "FabricManagedIdentity",
+  "definition_parts": [
+    {
+      "path": "exportedDefinition.json",
+      "description": "Required content part containing an empty JSON object ({})"
+    },
+    {
+      "path": ".platform",
+      "description": "Optional item metadata; use --update-metadata when replacing a definition"
+    }
+  ],
+  "creation_body_template": {
+    "displayName": "{{name}}",
+    "description": "{{description}}",
+    "folderId": "{{optional-folder-id}}",
+    "definition": {
+      "format": "FabricManagedIdentity",
+      "parts": [
+        {
+          "path": "exportedDefinition.json",
+          "payload": "e30=",
+          "payloadType": "InlineBase64"
+        }
+      ]
+    }
+  },
+  "flags": {
+    "--folder-id": "Optional workspace folder for the identity item",
+    "--sensitivity-label": "Optional sensitivity label ID",
+    "--definition": "Inline full definition envelope",
+    "--definition-file": "Path to a full definition envelope"
+  },
+  "notes": [
+    "applicationId is the Microsoft Entra client ID used when granting access to external resources.",
+    "servicePrincipalId is the Microsoft Entra object ID used by role assignments and audit logs.",
+    "list-bindings supplies the required preview=true query and returns Fabric items that use the identity; itemDisplayName can briefly lag a rename.",
+    "The bindings endpoint returns all cross-workspace bindings in one response, including workspaces the caller cannot otherwise read, and omits continuation fields."
+  ],
+  "related_commands": [
+    "fabio managed-identity list --workspace <WS>",
+    "fabio managed-identity show --workspace <WS> --id <IDENTITY>",
+    "fabio managed-identity list-bindings --workspace <WS> --id <IDENTITY>",
+    "fabio managed-identity get-definition --workspace <WS> --id <IDENTITY> --decode"
+  ]
+}

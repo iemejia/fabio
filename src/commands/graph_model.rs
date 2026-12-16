@@ -125,7 +125,7 @@ pub enum GraphModelCommand {
         #[arg(long)]
         content: Option<String>,
     },
-    /// Trigger a graph refresh job
+    /// Trigger a graph refresh job (requires execute permission on the graph model)
     #[command(display_order = 10)]
     RefreshGraph {
         /// Workspace ID

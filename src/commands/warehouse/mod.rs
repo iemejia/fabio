@@ -17,6 +17,7 @@ pub mod query;
 mod restore_points;
 mod retention;
 pub mod schema;
+mod settings;
 mod statistics;
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -32,6 +33,23 @@ impl WarehouseDefinitionFormat {
         match self {
             Self::Sqlproj => "sqlproj",
             Self::Dacpac => "dacpac",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum WarehouseConnectionMode {
+    #[value(name = "Proxy")]
+    Proxy,
+    #[value(name = "Direct")]
+    Direct,
+}
+
+impl WarehouseConnectionMode {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Proxy => "Proxy",
+            Self::Direct => "Direct",
         }
     }
 }
@@ -338,6 +356,23 @@ pub enum WarehouseCommand {
         /// `Application Name`, `Application Name Regex`, and `Statement Type`.
         #[arg(long, group = "input")]
         content: Option<String>,
+    },
+    /// Get workspace-level warehouse and SQL analytics endpoint settings
+    #[command(display_order = 22)]
+    GetSettings {
+        /// Workspace ID
+        #[arg(short, long, env = "FABIO_WORKSPACE")]
+        workspace: String,
+    },
+    /// Set the SQL connection mode for every warehouse and SQL analytics endpoint in a workspace
+    #[command(display_order = 23)]
+    SetConnectionMode {
+        /// Workspace ID
+        #[arg(short, long, env = "FABIO_WORKSPACE")]
+        workspace: String,
+        /// Connection mode: Proxy or Direct
+        #[arg(long, value_enum)]
+        connection_mode: WarehouseConnectionMode,
     },
     /// Get SQL audit settings for a warehouse
     #[command(display_order = 25)]
@@ -901,6 +936,11 @@ pub async fn execute(cli: &Cli, client: &FabricClient, command: &WarehouseComman
             )
             .await
         }
+        WarehouseCommand::GetSettings { workspace } => settings::get(cli, client, workspace).await,
+        WarehouseCommand::SetConnectionMode {
+            workspace,
+            connection_mode,
+        } => settings::set_connection_mode(cli, client, workspace, *connection_mode).await,
         WarehouseCommand::GetAuditSettings { workspace, id } => {
             admin::get_audit_settings(cli, client, workspace, id).await
         }

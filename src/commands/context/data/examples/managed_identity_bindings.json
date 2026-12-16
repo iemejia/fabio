@@ -1,0 +1,24 @@
+{
+  "command": "fabio managed-identity list-bindings --workspace $WS --id $IDENTITY",
+  "description": "List Fabric items that use a Fabric managed identity for outbound authentication.",
+  "response": {
+    "data": [
+      {
+        "item": {
+          "referenceType": "ById",
+          "workspaceId": "00000000-0000-0000-0000-000000000001",
+          "itemId": "00000000-0000-0000-0000-000000000002"
+        },
+        "itemDisplayName": "Daily ingest"
+      }
+    ],
+    "count": 1
+  },
+  "notes": "Fabio supplies the required preview=true query. The service returns all cross-workspace bindings in one response, including workspaces the caller cannot otherwise read, and omits continuation fields. itemDisplayName can briefly lag a recent rename.",
+  "query_examples": [
+    {
+      "query": "[].item.itemId",
+      "description": "Extract bound item IDs"
+    }
+  ]
+}

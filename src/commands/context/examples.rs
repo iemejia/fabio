@@ -417,6 +417,18 @@ const OUTPUT_EXAMPLES: &[(&str, &str)] = &[
         include_str!("data/examples/admin_list_network_policies.json"),
     ),
     (
+        "lakehouse/query-materialized-view-execution-details",
+        include_str!("data/examples/lakehouse_mlv_execution_details.json"),
+    ),
+    (
+        "managed-identity/list-bindings",
+        include_str!("data/examples/managed_identity_bindings.json"),
+    ),
+    (
+        "warehouse/get-settings",
+        include_str!("data/examples/warehouse_settings.json"),
+    ),
+    (
         "job-scheduler/run-on-demand",
         include_str!("data/examples/job_scheduler_run.json"),
     ),

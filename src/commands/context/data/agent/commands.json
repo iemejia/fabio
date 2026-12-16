@@ -1784,6 +1784,157 @@
         "mutates": true,
         "returns": "void"
       },
+      "list-outbound-ip-firewall-rules": {
+        "description": "List outbound IP firewall rules (preview; requires outbound access protection)",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true
+          },
+          "--include-status": {
+            "type": "bool",
+            "description": "Include enforcement status and failure code"
+          }
+        },
+        "mutates": false,
+        "returns": "list",
+        "examples": [
+          "fabio workspace list-outbound-ip-firewall-rules --workspace $WS --include-status"
+        ]
+      },
+      "show-outbound-ip-firewall-rule": {
+        "description": "Show an outbound IP firewall rule",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true
+          },
+          "--rule-id": {
+            "type": "string",
+            "required": true,
+            "description": "Outbound IP firewall rule ID"
+          },
+          "--include-status": {
+            "type": "bool",
+            "description": "Include enforcement status and failure code"
+          }
+        },
+        "mutates": false,
+        "returns": "object",
+        "examples": [
+          "fabio workspace show-outbound-ip-firewall-rule --workspace $WS --rule-id $RULE_ID --include-status"
+        ]
+      },
+      "create-outbound-ip-firewall-rule": {
+        "description": "Create an outbound IP firewall rule",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true
+          },
+          "--type": {
+            "type": "enum",
+            "values": [
+              "Fqdn",
+              "Ipv4"
+            ],
+            "required": true,
+            "description": "Destination type (Fqdn or Ipv4; accepted case-insensitively by the API)"
+          },
+          "--host": {
+            "type": "string",
+            "required": true,
+            "description": "Fully qualified domain name or single IPv4 address"
+          },
+          "--ports": {
+            "type": "string",
+            "required": true,
+            "description": "Ports: single, range, *, or comma-separated combination (maximum 20 merged items)"
+          }
+        },
+        "mutates": true,
+        "returns": "object",
+        "examples": [
+          "fabio workspace create-outbound-ip-firewall-rule --workspace $WS --type Fqdn --host db.example.com --ports '1433,8000-8080' --dry-run"
+        ]
+      },
+      "bulk-create-outbound-ip-firewall-rules": {
+        "description": "Create multiple outbound IP firewall rules as an all-or-nothing batch",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true
+          },
+          "--file": {
+            "type": "string",
+            "description": "JSON file containing {\"rules\":[{\"type\":\"Fqdn\",\"host\":\"...\",\"ports\":\"443\"}]}"
+          },
+          "--content": {
+            "type": "string",
+            "description": "Inline JSON containing a non-empty rules array"
+          }
+        },
+        "mutates": true,
+        "returns": "list",
+        "examples": [
+          "fabio workspace bulk-create-outbound-ip-firewall-rules --workspace $WS --file firewall-rules.json --dry-run"
+        ]
+      },
+      "update-outbound-ip-firewall-rule": {
+        "description": "Update an outbound IP firewall rule",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true
+          },
+          "--rule-id": {
+            "type": "string",
+            "required": true,
+            "description": "Outbound IP firewall rule ID"
+          },
+          "--type": {
+            "type": "enum",
+            "values": [
+              "Fqdn",
+              "Ipv4"
+            ],
+            "description": "Destination type; required when --host is supplied"
+          },
+          "--host": {
+            "type": "string",
+            "description": "New fully qualified domain name or single IPv4 address"
+          },
+          "--ports": {
+            "type": "string",
+            "description": "New destination port specification"
+          }
+        },
+        "mutates": true,
+        "returns": "object",
+        "examples": [
+          "fabio workspace update-outbound-ip-firewall-rule --workspace $WS --rule-id $RULE_ID --ports '443,8443' --dry-run"
+        ]
+      },
+      "delete-outbound-ip-firewall-rule": {
+        "description": "Delete an outbound IP firewall rule",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true
+          },
+          "--rule-id": {
+            "type": "string",
+            "required": true,
+            "description": "Outbound IP firewall rule ID"
+          }
+        },
+        "mutates": true,
+        "returns": "void",
+        "destructive": true,
+        "examples": [
+          "fabio workspace delete-outbound-ip-firewall-rule --workspace $WS --rule-id $RULE_ID --dry-run"
+        ]
+      },
       "get-git-outbound-policy": {
         "description": "Get workspace git outbound policy",
         "flags": {
@@ -4244,6 +4395,69 @@
           "fabio lakehouse delete-materialized-views-schedule --workspace $WS --id $LAKEHOUSE_ID --schedule-id $SCHED_ID"
         ]
       },
+      "list-materialized-views-job-instances": {
+        "description": "List refresh materialized lake views job instances (preview)",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true,
+            "description": "Workspace ID"
+          },
+          "--id": {
+            "type": "string",
+            "required": true,
+            "description": "Lakehouse ID"
+          }
+        },
+        "mutates": false,
+        "returns": "list",
+        "examples": [
+          "fabio lakehouse list-materialized-views-job-instances --workspace $WS --id $LAKEHOUSE_ID"
+        ]
+      },
+      "query-materialized-view-execution-details": {
+        "description": "Query one materialized lake view's execution details from a refresh run",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true,
+            "description": "Workspace ID of the lakehouse that owns the job instance"
+          },
+          "--id": {
+            "type": "string",
+            "required": true,
+            "description": "Lakehouse ID that owns the job instance"
+          },
+          "--job-instance-id": {
+            "type": "string",
+            "required": true,
+            "description": "Refresh materialized lake views job instance ID"
+          },
+          "--materialized-view-workspace": {
+            "type": "string",
+            "description": "Workspace ID of the lakehouse that owns the materialized view (defaults to --workspace)"
+          },
+          "--materialized-view-lakehouse": {
+            "type": "string",
+            "description": "Lakehouse ID that owns the materialized view (defaults to --id)"
+          },
+          "--schema-name": {
+            "type": "string",
+            "required": true,
+            "description": "Schema name recorded in the selected run (matched case-insensitively)"
+          },
+          "--name": {
+            "type": "string",
+            "required": true,
+            "description": "Materialized lake view name recorded in the selected run (matched case-insensitively)"
+          }
+        },
+        "mutates": false,
+        "returns": "object",
+        "examples": [
+          "fabio lakehouse query-materialized-view-execution-details --workspace $WS --id $LAKEHOUSE_ID --job-instance-id $JOB_ID --schema-name dbo --name SalesSummary"
+        ]
+      },
       "list-execution-definitions": {
         "description": "List materialized lake view execution definitions for a lakehouse",
         "flags": {
@@ -6647,6 +6861,45 @@
         "mutates": true,
         "returns": "void",
         "destructive": true
+      },
+      "get-settings": {
+        "description": "Get workspace-level warehouse and SQL analytics endpoint settings",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true,
+            "description": "Workspace ID"
+          }
+        },
+        "mutates": false,
+        "returns": "object",
+        "examples": [
+          "fabio warehouse get-settings --workspace $WS"
+        ]
+      },
+      "set-connection-mode": {
+        "description": "Set the SQL connection mode for every warehouse and SQL analytics endpoint in a workspace",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true,
+            "description": "Workspace ID"
+          },
+          "--connection-mode": {
+            "type": "enum",
+            "values": [
+              "Proxy",
+              "Direct"
+            ],
+            "required": true,
+            "description": "Connection mode: Proxy or Direct"
+          }
+        },
+        "mutates": true,
+        "returns": "void",
+        "examples": [
+          "fabio warehouse set-connection-mode --workspace $WS --connection-mode Direct --dry-run"
+        ]
       },
       "get-audit-settings": {
         "description": "Get SQL audit settings for a warehouse",
@@ -20174,7 +20427,7 @@
         "destructive": true
       },
       "run": {
-        "description": "Run a Spark job definition",
+        "description": "Run a Spark job definition (requires execute permission on the item)",
         "flags": {
           "--workspace": {
             "type": "string",
@@ -24982,6 +25235,229 @@
       }
     }
   },
+  "managed-identity": {
+    "auth_scope": "fabric",
+    "description": "Manage Fabric managed identity items",
+    "subcommands": {
+      "list": {
+        "description": "List Fabric managed identities in a workspace",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true,
+            "description": "Workspace ID"
+          },
+          "--no-recursive": {
+            "type": "bool",
+            "description": "Only list identities directly in the root folder"
+          },
+          "--root-folder-id": {
+            "type": "string",
+            "description": "Filter to a specific root folder ID"
+          }
+        },
+        "mutates": false,
+        "returns": "list",
+        "examples": [
+          "fabio managed-identity list --workspace $WS",
+          "fabio managed-identity list --workspace $WS --root-folder-id $FOLDER_ID"
+        ]
+      },
+      "show": {
+        "description": "Show a Fabric managed identity",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true,
+            "description": "Workspace ID"
+          },
+          "--id": {
+            "type": "string",
+            "required": true,
+            "description": "Fabric managed identity ID"
+          }
+        },
+        "mutates": false,
+        "returns": "object",
+        "examples": [
+          "fabio managed-identity show --workspace $WS --id $IDENTITY_ID"
+        ]
+      },
+      "create": {
+        "description": "Create a Fabric managed identity",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true,
+            "description": "Workspace ID"
+          },
+          "--name": {
+            "type": "string",
+            "required": true,
+            "description": "Display name"
+          },
+          "--description": {
+            "type": "string",
+            "description": "Description (maximum 256 characters)"
+          },
+          "--folder-id": {
+            "type": "string",
+            "description": "Folder ID (defaults to the workspace root)"
+          },
+          "--sensitivity-label": {
+            "type": "string",
+            "description": "Sensitivity label ID to apply on creation"
+          },
+          "--definition": {
+            "type": "string",
+            "description": "Full public definition envelope as inline JSON"
+          },
+          "--definition-file": {
+            "type": "string",
+            "description": "Path to a full public definition envelope"
+          }
+        },
+        "mutates": true,
+        "returns": "object",
+        "examples": [
+          "fabio managed-identity create --workspace $WS --name 'Analytics identity' --description 'Outbound authentication identity' --dry-run"
+        ]
+      },
+      "update": {
+        "description": "Update Fabric managed identity metadata",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true,
+            "description": "Workspace ID"
+          },
+          "--id": {
+            "type": "string",
+            "required": true,
+            "description": "Fabric managed identity ID"
+          },
+          "--name": {
+            "type": "string",
+            "description": "New display name"
+          },
+          "--description": {
+            "type": "string",
+            "description": "New description"
+          }
+        },
+        "mutates": true,
+        "returns": "object",
+        "examples": [
+          "fabio managed-identity update --workspace $WS --id $IDENTITY_ID --name 'Production identity' --dry-run"
+        ]
+      },
+      "delete": {
+        "description": "Delete a Fabric managed identity",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true,
+            "description": "Workspace ID"
+          },
+          "--id": {
+            "type": "string",
+            "required": true,
+            "description": "Fabric managed identity ID"
+          }
+        },
+        "mutates": true,
+        "returns": "void",
+        "destructive": true,
+        "examples": [
+          "fabio managed-identity delete --workspace $WS --id $IDENTITY_ID --dry-run"
+        ]
+      },
+      "get-definition": {
+        "description": "Get the Fabric managed identity public definition",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true,
+            "description": "Workspace ID"
+          },
+          "--id": {
+            "type": "string",
+            "required": true,
+            "description": "Fabric managed identity ID"
+          },
+          "--format": {
+            "type": "enum",
+            "values": [
+              "FabricManagedIdentity"
+            ],
+            "description": "Public definition format"
+          },
+          "--decode": {
+            "type": "bool",
+            "description": "Decode inline Base64 definition parts"
+          }
+        },
+        "mutates": false,
+        "returns": "object",
+        "examples": [
+          "fabio managed-identity get-definition --workspace $WS --id $IDENTITY_ID --format FabricManagedIdentity --decode"
+        ]
+      },
+      "update-definition": {
+        "description": "Replace the Fabric managed identity public definition",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true,
+            "description": "Workspace ID"
+          },
+          "--id": {
+            "type": "string",
+            "required": true,
+            "description": "Fabric managed identity ID"
+          },
+          "--file": {
+            "type": "string",
+            "description": "Path to exportedDefinition.json or a full definition envelope"
+          },
+          "--content": {
+            "type": "string",
+            "description": "Inline exportedDefinition.json content or a full definition envelope"
+          },
+          "--update-metadata": {
+            "type": "bool",
+            "description": "Update item metadata from a supplied .platform definition part"
+          }
+        },
+        "mutates": true,
+        "returns": "void",
+        "destructive": true,
+        "examples": [
+          "fabio managed-identity update-definition --workspace $WS --id $IDENTITY_ID --file exportedDefinition.json --dry-run"
+        ]
+      },
+      "list-bindings": {
+        "description": "List items bound to a Fabric managed identity",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true,
+            "description": "Workspace ID"
+          },
+          "--id": {
+            "type": "string",
+            "required": true,
+            "description": "Fabric managed identity ID"
+          }
+        },
+        "mutates": false,
+        "returns": "list",
+        "examples": [
+          "fabio managed-identity list-bindings --workspace $WS --id $IDENTITY_ID"
+        ]
+      }
+    }
+  },
   "scorecard": {
     "auth_scope": "fabric",
     "description": "Manage Power BI Goals scorecards (Power BI Metrics, not a Fabric item)",
@@ -25448,7 +25924,7 @@
         "destructive": true
       },
       "refresh-graph": {
-        "description": "Trigger a graph refresh job",
+        "description": "Trigger a graph refresh job (requires execute permission on the graph model)",
         "flags": {
           "--workspace": {
             "type": "string",
@@ -30833,7 +31309,7 @@
         "returns": "object"
       },
       "run-on-demand": {
-        "description": "Run an on-demand job for an item",
+        "description": "Run an on-demand job (requires execute permission on the item)",
         "flags": {
           "--workspace": {
             "type": "string",

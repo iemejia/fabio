@@ -1,0 +1,16 @@
+{
+  "command": "fabio warehouse get-settings --workspace $WS",
+  "description": "Read the workspace-wide SQL connection mode used by all warehouses and SQL analytics endpoints.",
+  "response": {
+    "data": {
+      "connectionMode": "Direct"
+    }
+  },
+  "notes": "The default mode is Proxy. Direct requires at least one warehouse and workspace private link; existing SQL connections keep their current path when the setting changes.",
+  "query_examples": [
+    {
+      "query": "connectionMode",
+      "description": "Extract the active connection mode"
+    }
+  ]
+}
