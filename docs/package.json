@@ -23,6 +23,7 @@
     "typescript": "6.0.3"
   },
   "overrides": {
+    "css-what": "8.1.0",
     "picomatch": "npm:@ryotsu/picomatch@4.0.7-a",
     "postcss-selector-parser": "7.1.6"
   }

@@ -100,6 +100,16 @@ One-time repo setup: **Settings → Pages → Source = "GitHub Actions"**.
   Replace it with a fixed upstream release only after those checks, `npm audit`,
   `npm run check` and `npm run build` pass; a package rename alone is not a fix.
 
+- `css-what` is pinned to the upstream `8.1.0` release for
+  [GHSA-4x64-245j-54h4](https://github.com/advisories/GHSA-4x64-245j-54h4),
+  [GHSA-2xp8-p559-r942](https://github.com/advisories/GHSA-2xp8-p559-r942), and
+  [GHSA-9j36-46c5-8qff](https://github.com/advisories/GHSA-9j36-46c5-8qff).
+  SVGO and its selector engine still request `^7.0.0`. The published JavaScript
+  matches a rebuild of upstream tag `v8.1.0`, and the lockfile pins the tarball.
+  The docs tests exercise selector parsing and SVG style inlining with the
+  override. Remove it once Astro's dependency tree resolves a fixed release
+  without the override and the audit, docs tests, and build pass.
+
 - Pin exact dependency versions in `package.json` (no `^`/`~`).
 - The RSS toolchain resolves upstream `fast-xml-parser@5.12.1`, which fixes
   [GHSA-7cfw-w2rf-f3jc](https://github.com/advisories/GHSA-7cfw-w2rf-f3jc).
