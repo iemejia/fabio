@@ -178,6 +178,137 @@ async fn test_list_outbound_ip_firewall_rules_includes_status() {
     assert_eq!(extract_data(&json)[0]["status"], "Active");
 }
 
+#[tokio::test]
+async fn test_outbound_ip_firewall_rule_create_show_and_update() {
+    let server = MockServer::start().await;
+    let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+    let rules =
+        format!("/workspaces/{workspace}/networking/communicationPolicy/outbound/ipFirewallRules");
+    let rule = format!("{rules}/{OUTBOUND_RULE}");
+    let initial = serde_json::json!({"type": "Ipv4", "host": "192.0.2.1", "ports": "443"});
+    let created = serde_json::json!({"id": OUTBOUND_RULE, "type": "Ipv4", "host": "192.0.2.1", "ports": "443", "status": "Pending"});
+    Mock::given(method("POST"))
+        .and(path(&rules))
+        .and(body_json(&initial))
+        .respond_with(ResponseTemplate::new(201).set_body_json(&created))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(&rule))
+        .and(query_param("include", "Status"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&created))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("PATCH"))
+        .and(path(&rule))
+        .and(body_json(serde_json::json!({"ports": "8443"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            serde_json::json!({"id": OUTBOUND_RULE, "ports": "8443", "status": "Pending"}),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let create = common::mock_fabio(&server)
+        .args([
+            "workspace",
+            "create-outbound-ip-firewall-rule",
+            "--workspace",
+            workspace,
+            "--type",
+            "ipv4",
+            "--host",
+            "192.0.2.1",
+            "--ports",
+            "443",
+        ])
+        .assert()
+        .success();
+    assert_eq!(parse_json(&create)["data"], created);
+
+    let show = common::mock_fabio(&server)
+        .args([
+            "--readonly",
+            "workspace",
+            "show-outbound-ip-firewall-rule",
+            "--workspace",
+            workspace,
+            "--rule-id",
+            OUTBOUND_RULE,
+            "--include-status",
+        ])
+        .assert()
+        .success();
+    assert_eq!(parse_json(&show)["data"], created);
+
+    let update = common::mock_fabio(&server)
+        .args([
+            "workspace",
+            "update-outbound-ip-firewall-rule",
+            "--workspace",
+            workspace,
+            "--rule-id",
+            OUTBOUND_RULE,
+            "--ports",
+            "8443",
+        ])
+        .assert()
+        .success();
+    assert_eq!(parse_json(&update)["data"]["ports"], "8443");
+}
+
+#[tokio::test]
+async fn test_outbound_ip_firewall_bulk_create_posts_one_batch() {
+    let server = MockServer::start().await;
+    let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+    let body = serde_json::json!({"rules": [
+        {"type": "Ipv4", "host": "192.0.2.1", "ports": "443"},
+        {"type": "Fqdn", "host": "example.com", "ports": "8443"}
+    ]});
+    let returned = serde_json::json!([
+        {"id": OUTBOUND_RULE, "status": "Pending"},
+        {"id": "cccccccc-1111-2222-3333-444444444444", "status": "Pending"}
+    ]);
+    Mock::given(method("POST"))
+        .and(path(format!("/workspaces/{workspace}/networking/communicationPolicy/outbound/ipFirewallRules/bulkCreate")))
+        .and(body_json(&body))
+        .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({"value": returned})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let args = [
+        "workspace",
+        "bulk-create-outbound-ip-firewall-rules",
+        "--workspace",
+        workspace,
+        "--content",
+    ];
+    let malformed = common::mock_fabio(&server)
+        .args(args)
+        .arg(r#"{"rules":[]}"#)
+        .assert()
+        .failure();
+    assert_eq!(
+        common::parse_error(&malformed)["error"]["code"],
+        "INVALID_INPUT"
+    );
+    let preview = common::mock_fabio(&server)
+        .arg("--dry-run")
+        .args(args)
+        .arg(body.to_string())
+        .assert()
+        .success();
+    assert_eq!(parse_json(&preview)["data"]["details"], body);
+    let created = common::mock_fabio(&server)
+        .args(args)
+        .arg(body.to_string())
+        .assert()
+        .success();
+    assert_eq!(parse_json(&created)["data"], returned);
+}
+
 #[test]
 #[ignore = "requires live Fabric tenant with outbound access protection enabled"]
 #[serial]

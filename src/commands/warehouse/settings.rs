@@ -48,3 +48,14 @@ pub(super) async fn set_connection_mode(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn connection_modes_use_pascal_case_on_the_wire() {
+        assert_eq!(WarehouseConnectionMode::Proxy.as_str(), "Proxy");
+        assert_eq!(WarehouseConnectionMode::Direct.as_str(), "Direct");
+    }
+}

@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{TestConfig, extract_data, fabio, parse_json};
+use common::{ScopedTestWorkspace, TestConfig, extract_data, fabio, parse_json};
 use predicates::prelude::*;
 use serial_test::serial;
 use wiremock::matchers::{body_json, method, path, query_param};
@@ -52,6 +52,44 @@ async fn test_get_warehouse_settings() {
     );
 }
 
+#[tokio::test]
+async fn test_set_warehouse_connection_mode_posts_and_handles_bodyless_success() {
+    let server = MockServer::start().await;
+    let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+    Mock::given(method("POST"))
+        .and(path(format!(
+            "/workspaces/{workspace}/warehouses/settings/setConnectionMode"
+        )))
+        .and(body_json(serde_json::json!({"connectionMode": "Proxy"})))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let args = [
+        "warehouse",
+        "set-connection-mode",
+        "--workspace",
+        workspace,
+        "--connection-mode",
+        "Proxy",
+    ];
+    let blocked = common::mock_fabio(&server)
+        .arg("--readonly")
+        .args(args)
+        .assert()
+        .failure();
+    assert_eq!(
+        common::parse_error(&blocked)["error"]["code"],
+        "READONLY_MODE"
+    );
+
+    let output = common::mock_fabio(&server).args(args).assert().success();
+    assert_eq!(
+        extract_data(&parse_json(&output)),
+        &serde_json::json!({"status": "updated", "connectionMode": "Proxy"})
+    );
+}
+
 #[test]
 #[ignore = "requires live Fabric tenant"]
 #[serial]
@@ -66,6 +104,40 @@ fn warehouse_get_settings_live() {
         ])
         .assert()
         .success();
+}
+
+#[test]
+#[ignore = "requires FABIO_TEST_CAPACITY_ID and permission to create a disposable Fabric workspace"]
+#[serial]
+fn warehouse_set_connection_mode_proxy_live() {
+    let workspace = ScopedTestWorkspace::create("fabio_warehouse_settings");
+    fabio()
+        .args([
+            "--wrap-untrusted",
+            "warehouse",
+            "set-connection-mode",
+            "--workspace",
+            &workspace.id,
+            "--connection-mode",
+            "Proxy",
+        ])
+        .timeout(std::time::Duration::from_mins(2))
+        .assert()
+        .success();
+    let output = fabio()
+        .args([
+            "--wrap-untrusted",
+            "--readonly",
+            "warehouse",
+            "get-settings",
+            "--workspace",
+            &workspace.id,
+        ])
+        .timeout(std::time::Duration::from_mins(2))
+        .assert()
+        .success();
+    assert_eq!(parse_json(&output)["data"]["connectionMode"], "Proxy");
+    workspace.cleanup();
 }
 
 #[test]
