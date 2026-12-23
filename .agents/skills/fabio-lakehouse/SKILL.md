@@ -51,6 +51,7 @@ Manage lakehouses (tables, files, shortcuts)
 | `fabio lakehouse download` | no | Download a file from a lakehouse |
 | `fabio lakehouse get-definition` | no | Get the definition of a lakehouse |
 | `fabio lakehouse get-livy-session` | no | Get details of a Livy session for a lakehouse |
+| `fabio lakehouse get-materialized-views-job-instance-lineage` | no | Get the authorization-filtered lineage graph for a materialized lake view refresh run (preview) |
 | `fabio lakehouse get-materialized-views-schedule` | no | Show a single materialized lake view refresh schedule by ID |
 | `fabio lakehouse get-shortcut` | no | Get shortcut details |
 | `fabio lakehouse iceberg-commit-table` | yes | Commit an engine-generated Iceberg request without rewriting assertions (destructive) |
@@ -145,7 +146,7 @@ Manage `OneLake` data access roles (row/column-level security)
 - create-shortcut takes typed flags per target type (--connection-id/--location/--subpath for cloud; --target-workspace/--target-item/--target-path for OneLake; --bucket for S3); --target JSON remains a raw escape hatch.
 - create-shortcut can convert source files into a queryable Delta table via --transform: only csvToDelta is exposed by the REST API (with --csv-delimiter/--csv-no-header/--csv-keep-error-files/--transform-include-subfolders). Parquet/JSON/Excel and the AI-powered transforms are portal-only. Create the shortcut under Tables; --transform-json is a raw escape hatch. Materialization is an async Fabric Spark job (~2-min polling) and the documented sources are external (ADLS/S3/...).
 - Materialized Lake View schedule create/update/delete and on-demand refresh require Contributor or higher. These operations are no longer labeled Preview in the REST descriptions.
-- Use lakehouse list-materialized-views-job-instances for refresh history and lakehouse query-materialized-view-execution-details --readonly to inspect one view in a selected run. The list's mlvSummary is only available after a run finishes. If the view belongs to another Lakehouse, pass its workspace and Lakehouse explicitly.
+- Use lakehouse list-materialized-views-job-instances for refresh history, get-materialized-views-job-instance-lineage for the authorization-filtered dependency graph, and query-materialized-view-execution-details --readonly to inspect one view in a selected run. Lineage pagination is service-controlled: follow continuation tokens even after an empty page, keep filter/order fixed, and never infer graph order from the default result order. The list's mlvSummary is only available after a run finishes. If the view belongs to another Lakehouse, pass its workspace and Lakehouse explicitly.
 
 ## Troubleshooting
 | Symptom | Fix |

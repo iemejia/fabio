@@ -1,0 +1,50 @@
+{
+  "command": "fabio lakehouse get-materialized-views-job-instance-lineage --workspace $WS --id $LAKEHOUSE --job-instance-id $JOB --filter \"status eq 'Failed'\" --order-by \"durationMs desc\"",
+  "description": "Returns the authorization-filtered dependency graph evaluated for one materialized lake view refresh run.",
+  "response": {
+    "data": [
+      {
+        "nodeType": "MaterializedLakeView",
+        "fullyQualifiedName": "SalesWorkspace.SalesLakehouse.sales.orders",
+        "lakehouseReference": {
+          "referenceType": "ById",
+          "workspaceId": "<workspace-id>",
+          "itemId": "<lakehouse-id>"
+        },
+        "schemaName": "sales",
+        "name": "orders",
+        "upstream": [
+          {
+            "nodeType": "DeltaTable",
+            "fullyQualifiedName": "SalesWorkspace.SalesLakehouse.raw.ordersDelta",
+            "lakehouseReference": {
+              "referenceType": "ById",
+              "workspaceId": "<workspace-id>",
+              "itemId": "<lakehouse-id>"
+            }
+          }
+        ],
+        "authoringLanguage": "PySpark",
+        "matchesFilter": true,
+        "status": "Failed",
+        "durationMs": 36000,
+        "errorSource": "System",
+        "errorCode": "RefreshFailed",
+        "errorMessage": "Source table scan failed."
+      }
+    ],
+    "count": 1,
+    "continuationToken": "<opaque-token>"
+  },
+  "notes": "A matching node includes visible upstream context nodes with matchesFilter=false. Continue until the token is omitted even after an empty page. The default order has no graph or execution meaning.",
+  "query_examples": [
+    {
+      "query": "[?status=='Failed'].{name:fullyQualifiedName,source:errorSource,code:errorCode}",
+      "description": "Project failed nodes and their diagnostics."
+    },
+    {
+      "query": "[].upstream[].fullyQualifiedName",
+      "description": "Extract immediate visible upstream dependency names."
+    }
+  ]
+}

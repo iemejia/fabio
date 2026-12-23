@@ -1546,11 +1546,12 @@ fn generate_subcommands_at(
             sc_obj.insert("returns".to_owned(), serde_json::json!("object"));
         }
 
-        if let Some(examples) = authored_discovery_examples(group.get_name(), &sc_name) {
-            sc_obj.insert("examples".to_owned(), examples);
+        if parent_path == group.get_name() {
+            if let Some(examples) = authored_discovery_examples(group.get_name(), &sc_name) {
+                sc_obj.insert("examples".to_owned(), examples);
+            }
+            apply_spec_sync_metadata(group.get_name(), &sc_name, &mut sc_obj);
         }
-
-        apply_spec_sync_metadata(group.get_name(), &sc_name, &mut sc_obj);
 
         // Safety judgment overrides missing AND stale false annotations. It is
         // derived from the real command/flags, not the previously annotated set.
@@ -1605,6 +1606,12 @@ fn apply_spec_sync_metadata(
         metadata.insert("returns".to_owned(), serde_json::json!("list"));
     }
     if (group, command) == ("onelake-security", "get-principal-access") {
+        metadata.insert("returns".to_owned(), serde_json::json!("list"));
+    }
+    if matches!(
+        (group, command),
+        ("catalog", "search") | ("lakehouse", "get-materialized-views-job-instance-lineage")
+    ) {
         metadata.insert("returns".to_owned(), serde_json::json!("list"));
     }
     if matches!(
@@ -1666,6 +1673,19 @@ fn authored_discovery_examples(group: &str, command: &str) -> Option<serde_json:
             "Canonical discovery workflow has no marked examples"
         );
         return Some(serde_json::json!(examples));
+    }
+    if (group, command) == ("catalog", "search") {
+        return Some(serde_json::json!([
+            "fabio catalog search --search \"sales\" --type WorkspaceApp --highlight --top 25",
+            "fabio catalog search --type Table --owning-item-type Lakehouse --endorsement Certified --workspace $WS",
+            "fabio catalog search --sensitivity-label $LABEL_ID --endorsement None --all"
+        ]));
+    }
+    if (group, command) == ("lakehouse", "get-materialized-views-job-instance-lineage") {
+        return Some(serde_json::json!([
+            "fabio lakehouse get-materialized-views-job-instance-lineage --workspace $WS --id $LAKEHOUSE_ID --job-instance-id $JOB_ID --all",
+            "fabio lakehouse get-materialized-views-job-instance-lineage --workspace $WS --id $LAKEHOUSE_ID --job-instance-id $JOB_ID --filter \"status eq 'Failed'\" --order-by \"durationMs desc\""
+        ]));
     }
 
     let example = match (group, command) {
@@ -2338,6 +2358,8 @@ mod tests {
             ("environment", "get-publish-log"),
             ("warehouse", "create"),
             ("onelake-security", "get-principal-access"),
+            ("catalog", "search"),
+            ("lakehouse", "get-materialized-views-job-instance-lineage"),
         ] {
             assert!(
                 authored_discovery_examples(group, command).is_some(),

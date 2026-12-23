@@ -151,6 +151,16 @@ fn catalog_search_dry_run() {
 }
 
 #[test]
+fn catalog_search_empty_browse_request_dry_run() {
+    let assert = fabio()
+        .args(["--dry-run", "catalog", "search"])
+        .assert()
+        .success();
+    let json = parse_json(&assert);
+    assert_eq!(json["data"]["details"], serde_json::json!({}));
+}
+
+#[test]
 fn catalog_search_workspace_filter_dry_run() {
     let assert = fabio()
         .args([
@@ -171,7 +181,36 @@ fn catalog_search_workspace_filter_dry_run() {
     let json = parse_json(&assert);
     assert_eq!(
         json["data"]["details"]["filter"],
-        "(Type eq 'Report' or Type eq 'SemanticModel') and WorkspaceId eq '7f2c8a91-3b4d-4e5f-a6b7-c8d9e0f1a2b3'"
+        "(Type eq 'Report' or Type eq 'SemanticModel') and Hierarchy/Workspace/Id eq '7f2c8a91-3b4d-4e5f-a6b7-c8d9e0f1a2b3'"
+    );
+}
+
+#[test]
+fn catalog_search_governance_filters_and_highlight_dry_run() {
+    let assert = fabio()
+        .args([
+            "--dry-run",
+            "catalog",
+            "search",
+            "--search",
+            "sales",
+            "--type",
+            "Table",
+            "--owning-item-type",
+            "Lakehouse",
+            "--sensitivity-label",
+            "b7e2c4a1-9d3f-4e6a-a1b2-c3d4e5f60718",
+            "--endorsement",
+            "Certified,MasterData",
+            "--highlight",
+        ])
+        .assert()
+        .success();
+    let json = parse_json(&assert);
+    assert_eq!(json["data"]["details"]["highlight"], true);
+    assert_eq!(
+        json["data"]["details"]["filter"],
+        "Type eq 'Table' and Hierarchy/Item/Type eq 'Lakehouse' and SensitivityLabel/Id eq 'b7e2c4a1-9d3f-4e6a-a1b2-c3d4e5f60718' and (Endorsement eq 'Certified' or Endorsement eq 'MasterData')"
     );
 }
 
@@ -251,6 +290,59 @@ fn catalog_search_preserves_object_entry_hierarchy() {
 }
 
 #[test]
+#[serial]
+fn catalog_search_preserves_highlights_score_and_approximate_count() {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let (server_uri, _server) = rt.block_on(async {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/catalog/search"))
+            .and(body_json(serde_json::json!({
+                "search": "sales",
+                "highlight": true
+            })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "value": [{
+                    "id": "workspace-app-id",
+                    "type": "WorkspaceApp",
+                    "catalogEntryType": "WorkspaceApp",
+                    "displayName": "Sales App",
+                    "endorsement": {"status": "Promoted"},
+                    "sensitivityLabel": {"id": "label-id", "displayName": "Finance"},
+                    "@search.highlights": {
+                        "displayName": ["<em>Sales</em> App"]
+                    },
+                    "@search.score": 7.654_321
+                }],
+                "@search.approxCount": 17
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        (server.uri(), server)
+    });
+
+    let output = fabio()
+        .env("FABIO_ACCESS_TOKEN", "fake-test-token")
+        .env("FABIO_FABRIC_API_ENDPOINT", &server_uri)
+        .args(["catalog", "search", "--search", "sales", "--highlight"])
+        .assert()
+        .success();
+    let json = parse_json(&output);
+    assert_eq!(json["@search.approxCount"], 17);
+    assert_eq!(json["data"][0]["catalogEntryType"], "WorkspaceApp");
+    assert_eq!(json["data"][0]["endorsement"]["status"], "Promoted");
+    assert_eq!(
+        json["data"][0]["@search.highlights"]["displayName"][0],
+        "<em>Sales</em> App"
+    );
+    assert_eq!(json["data"][0]["@search.score"], 7.654_321);
+}
+
+#[test]
 fn catalog_search_continuation_rejects_new_filter() {
     fabio()
         .args([
@@ -260,6 +352,20 @@ fn catalog_search_continuation_rejects_new_filter() {
             "token",
             "--type",
             "Workspace",
+        ])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn catalog_search_continuation_rejects_highlight() {
+    fabio()
+        .args([
+            "catalog",
+            "search",
+            "--continuation-token",
+            "token",
+            "--highlight",
         ])
         .assert()
         .failure();

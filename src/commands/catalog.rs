@@ -1,5 +1,5 @@
 use anyhow::Result;
-use clap::Subcommand;
+use clap::{Subcommand, ValueEnum};
 use serde_json::Value;
 
 use crate::cli::Cli;
@@ -7,25 +7,52 @@ use crate::client::{FabricClient, validate_uuid};
 use crate::errors::{ErrorCode, FabioError};
 use crate::output;
 
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum CatalogEndorsement {
+    #[value(name = "Promoted")]
+    Promoted,
+    #[value(name = "Certified")]
+    Certified,
+    #[value(name = "MasterData")]
+    MasterData,
+    #[value(name = "None")]
+    None,
+}
+
+impl CatalogEndorsement {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Promoted => "Promoted",
+            Self::Certified => "Certified",
+            Self::MasterData => "MasterData",
+            Self::None => "None",
+        }
+    }
+}
+
 #[derive(Debug, Subcommand)]
 #[command(
     after_help = "For complete flag reference, run: fabio context agent\nReturns machine-readable JSON schema of all commands, flags, and types."
 )]
 pub enum CatalogCommand {
-    /// Search the Fabric catalog
+    /// Search `OneLake` catalog entries across accessible workspaces
     #[command(display_order = 1)]
     Search {
-        /// Search text; supports quoted phrases, *, ?, and && operators
+        /// Search names, descriptions, workspace names, and object column/path metadata
         #[arg(short = 's', long = "search")]
         search_query: Option<String>,
 
-        /// Filter by entry type (e.g., Report, Lakehouse, Workspace, Table). Comma-separated for multiple.
+        /// Filter by entry type (e.g., Report, Lakehouse, `WorkspaceApp`, Table). Comma-separated for multiple.
         #[arg(short = 't', long = "type")]
         item_type: Option<String>,
 
         /// Exclude item types from results. Comma-separated for multiple.
         #[arg(long)]
         exclude_type: Option<String>,
+
+        /// Filter object entries by owning item type (e.g., Lakehouse). Comma-separated for multiple.
+        #[arg(long)]
+        owning_item_type: Option<String>,
 
         /// Server page size (1-1000; defaults to 50)
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..=1000))]
@@ -34,6 +61,18 @@ pub enum CatalogCommand {
         /// Filter entries to a workspace ID (repeat up to 12 times)
         #[arg(long = "workspace", action = clap::ArgAction::Append)]
         workspaces: Vec<String>,
+
+        /// Filter by sensitivity label ID (repeat up to 12 times)
+        #[arg(long = "sensitivity-label", action = clap::ArgAction::Append)]
+        sensitivity_labels: Vec<String>,
+
+        /// Filter by endorsement status (Promoted, Certified, `MasterData`, or None)
+        #[arg(long, value_delimiter = ',')]
+        endorsement: Vec<CatalogEndorsement>,
+
+        /// Return matched snippets in @search.highlights
+        #[arg(long)]
+        highlight: bool,
 
         /// Path to JSON file with full search request body
         #[arg(long)]
@@ -51,8 +90,12 @@ pub async fn execute(cli: &Cli, client: &FabricClient, command: &CatalogCommand)
             search_query,
             item_type,
             exclude_type,
+            owning_item_type,
             top,
             workspaces,
+            sensitivity_labels,
+            endorsement,
+            highlight,
             file,
             content,
         } => {
@@ -62,8 +105,12 @@ pub async fn execute(cli: &Cli, client: &FabricClient, command: &CatalogCommand)
                 search_query.as_deref(),
                 item_type.as_deref(),
                 exclude_type.as_deref(),
+                owning_item_type.as_deref(),
                 *top,
                 workspaces,
+                sensitivity_labels,
+                endorsement,
+                *highlight,
                 file.as_deref(),
                 content.as_deref(),
             )
@@ -79,8 +126,12 @@ async fn search(
     query: Option<&str>,
     item_type: Option<&str>,
     exclude_type: Option<&str>,
+    owning_item_type: Option<&str>,
     top: Option<u32>,
     workspaces: &[String],
+    sensitivity_labels: &[String],
+    endorsement: &[CatalogEndorsement],
+    highlight: bool,
     file: Option<&str>,
     content: Option<&str>,
 ) -> Result<()> {
@@ -91,13 +142,17 @@ async fn search(
     let has_new_query = query.is_some()
         || item_type.is_some()
         || exclude_type.is_some()
+        || owning_item_type.is_some()
         || !workspaces.is_empty()
+        || !sensitivity_labels.is_empty()
+        || !endorsement.is_empty()
+        || highlight
         || file.is_some()
         || content.is_some();
     if cli.continuation_token.is_some() && has_new_query {
         return Err(FabioError::with_hint(
             ErrorCode::InvalidInput,
-            "--continuation-token cannot be combined with search, filter, workspace, file, or content inputs",
+            "--continuation-token cannot be combined with search, filter, highlight, file, or content inputs",
             "Resume with only: fabio catalog search --continuation-token <TOKEN> [--top <N>]",
         )
         .into());
@@ -116,7 +171,32 @@ async fn search(
     for workspace in workspaces {
         validate_uuid(workspace, "--workspace")?;
     }
-    validate_type_filter_values(item_type, exclude_type)?;
+    if sensitivity_labels.len() > 12 {
+        return Err(FabioError::with_hint(
+            ErrorCode::InvalidInput,
+            format!(
+                "Catalog search supports at most 12 --sensitivity-label values; received {}",
+                sensitivity_labels.len()
+            ),
+            "Provide no more than 12 sensitivity label IDs.",
+        )
+        .into());
+    }
+    for label in sensitivity_labels {
+        validate_uuid(label, "--sensitivity-label")?;
+    }
+    if endorsement.len() > 5 {
+        return Err(FabioError::with_hint(
+            ErrorCode::InvalidInput,
+            format!(
+                "Catalog search supports at most 5 --endorsement values; received {}",
+                endorsement.len()
+            ),
+            "Provide no more than 5 endorsement values.",
+        )
+        .into());
+    }
+    validate_type_filter_values(item_type, exclude_type, owning_item_type)?;
 
     let mut body = if let Some(t) = cli.continuation_token.as_deref() {
         let mut body = serde_json::json!({ "continuationToken": t });
@@ -134,24 +214,20 @@ async fn search(
             }
             (_, Some(c)) => serde_json::from_str::<Value>(c)
                 .map_err(|e| anyhow::anyhow!("Invalid JSON: {e}"))?,
-            _ => {
-                // Build body from convenience flags
-                if query.is_none()
-                    && item_type.is_none()
-                    && exclude_type.is_none()
-                    && workspaces.is_empty()
-                {
-                    return Err(FabioError::with_hint(
-                        ErrorCode::InvalidInput,
-                        "At least one of --search, --type, --exclude-type, --workspace, --file, or --content must be provided".to_string(),
-                        "Example: fabio catalog search --search \"my lakehouse\" --type Notebook --top 10".to_string(),
-                    )
-                    .into());
-                }
-                build_search_body(query, item_type, exclude_type, top, workspaces)
-            }
+            _ => build_search_body(
+                query,
+                item_type,
+                exclude_type,
+                owning_item_type,
+                top,
+                workspaces,
+                sensitivity_labels,
+                endorsement,
+                highlight,
+            ),
         }
     };
+    validate_catalog_request(&body)?;
 
     if output::dry_run_guard(cli, "catalog search", &body) {
         return Ok(());
@@ -162,6 +238,7 @@ async fn search(
     // and surface the token so the caller can resume with --continuation-token.
     let mut all_items: Vec<Value> = Vec::new();
     let mut last_token: Option<String>;
+    let mut metadata = serde_json::Map::new();
     loop {
         let data = client.post_readonly("/catalog/search", &body).await?;
         let Some(arr) = data.get("value").and_then(Value::as_array) else {
@@ -169,6 +246,9 @@ async fn search(
             return Ok(());
         };
         all_items.extend(arr.iter().cloned());
+        if let Some(approx_count) = data.get("@search.approxCount") {
+            metadata.insert("@search.approxCount".to_string(), approx_count.clone());
+        }
         last_token = next_page_token(&data);
 
         if !cli.all || last_token.is_none() {
@@ -184,7 +264,7 @@ async fn search(
     // Flatten the `{value:[...]}` search envelope to the standard list shape
     // (`{data:[...],count:N}`) so agents can iterate/filter/project `data`
     // consistently with every other list command.
-    output::render_list_with_token(
+    output::render_list_with_token_and_metadata(
         cli,
         &all_items,
         &[
@@ -193,8 +273,12 @@ async fn search(
             "type",
             "catalogEntryType",
             "hierarchy.workspace.displayName",
+            "hierarchy.workspaceApp.displayName",
             "hierarchy.item.type",
             "hierarchy.object.displayName",
+            "endorsement.status",
+            "sensitivityLabel.displayName",
+            "@search.score",
             "description",
         ],
         &[
@@ -203,21 +287,31 @@ async fn search(
             "TYPE",
             "ENTRY TYPE",
             "WORKSPACE",
+            "WORKSPACE APP",
             "OWNER TYPE",
             "PARENT",
+            "ENDORSEMENT",
+            "SENSITIVITY",
+            "SCORE",
             "DESCRIPTION",
         ],
         "id",
         // When --all exhausted the pages, there's no further token to surface.
         if cli.all { None } else { last_token.as_deref() },
+        &metadata,
     );
     Ok(())
 }
 
-fn validate_type_filter_values(item_type: Option<&str>, exclude_type: Option<&str>) -> Result<()> {
+fn validate_type_filter_values(
+    item_type: Option<&str>,
+    exclude_type: Option<&str>,
+    owning_item_type: Option<&str>,
+) -> Result<()> {
     let values = item_type
         .into_iter()
         .chain(exclude_type)
+        .chain(owning_item_type)
         .flat_map(|input| input.split(','))
         .map(str::trim)
         .collect::<Vec<_>>();
@@ -252,12 +346,17 @@ fn validate_type_filter_values(item_type: Option<&str>, exclude_type: Option<&st
 }
 
 /// Build a catalog search request body from convenience flags.
+#[allow(clippy::too_many_arguments)]
 fn build_search_body(
     query: Option<&str>,
     item_type: Option<&str>,
     exclude_type: Option<&str>,
+    owning_item_type: Option<&str>,
     top: Option<u32>,
     workspaces: &[String],
+    sensitivity_labels: &[String],
+    endorsement: &[CatalogEndorsement],
+    highlight: bool,
 ) -> Value {
     let mut body = serde_json::Map::new();
 
@@ -271,11 +370,21 @@ fn build_search_body(
     if let Some(t) = top {
         body.insert("pageSize".to_string(), Value::Number(t.into()));
     }
+    if highlight {
+        body.insert("highlight".to_string(), Value::Bool(true));
+    }
 
     // `filter` is an OData-style string over the `Type` property, e.g.
     // "Type eq 'Report' or Type eq 'Lakehouse'". `--exclude-type` becomes
     // "Type ne 'X'" clauses ANDed with the include clause.
-    if let Some(filter) = build_catalog_filter(item_type, exclude_type, workspaces) {
+    if let Some(filter) = build_catalog_filter(
+        item_type,
+        exclude_type,
+        owning_item_type,
+        workspaces,
+        sensitivity_labels,
+        endorsement,
+    ) {
         body.insert("filter".to_string(), Value::from(filter));
     }
 
@@ -301,7 +410,10 @@ fn next_page_token(data: &Value) -> Option<String> {
 fn build_catalog_filter(
     item_type: Option<&str>,
     exclude_type: Option<&str>,
+    owning_item_type: Option<&str>,
     workspaces: &[String],
+    sensitivity_labels: &[String],
+    endorsement: &[CatalogEndorsement],
 ) -> Option<String> {
     let include: Vec<String> = item_type
         .into_iter()
@@ -317,6 +429,13 @@ fn build_catalog_filter(
         .filter(|s| !s.is_empty())
         .map(|t| format!("Type ne '{t}'"))
         .collect();
+    let owning_types: Vec<String> = owning_item_type
+        .into_iter()
+        .flat_map(|s| s.split(','))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|t| format!("Hierarchy/Item/Type eq '{t}'"))
+        .collect();
 
     let mut clauses: Vec<String> = Vec::new();
     if !include.is_empty() {
@@ -329,16 +448,47 @@ fn build_catalog_filter(
     if !exclude.is_empty() {
         clauses.push(exclude.join(" and "));
     }
+    if !owning_types.is_empty() {
+        clauses.push(if owning_types.len() == 1 {
+            owning_types.into_iter().next().unwrap_or_default()
+        } else {
+            format!("({})", owning_types.join(" or "))
+        });
+    }
     if !workspaces.is_empty() {
         let workspace_clause = workspaces
             .iter()
-            .map(|id| format!("WorkspaceId eq '{id}'"))
+            .map(|id| format!("Hierarchy/Workspace/Id eq '{id}'"))
             .collect::<Vec<_>>()
             .join(" or ");
         clauses.push(if workspaces.len() == 1 {
             workspace_clause
         } else {
             format!("({workspace_clause})")
+        });
+    }
+    if !sensitivity_labels.is_empty() {
+        let label_clause = sensitivity_labels
+            .iter()
+            .map(|id| format!("SensitivityLabel/Id eq '{id}'"))
+            .collect::<Vec<_>>()
+            .join(" or ");
+        clauses.push(if sensitivity_labels.len() == 1 {
+            label_clause
+        } else {
+            format!("({label_clause})")
+        });
+    }
+    if !endorsement.is_empty() {
+        let endorsement_clause = endorsement
+            .iter()
+            .map(|value| format!("Endorsement eq '{}'", value.as_str()))
+            .collect::<Vec<_>>()
+            .join(" or ");
+        clauses.push(if endorsement.len() == 1 {
+            endorsement_clause
+        } else {
+            format!("({endorsement_clause})")
         });
     }
     if clauses.is_empty() {
@@ -348,13 +498,47 @@ fn build_catalog_filter(
     }
 }
 
+fn validate_catalog_request(body: &Value) -> Result<()> {
+    let Some(object) = body.as_object() else {
+        return Err(FabioError::with_hint(
+            ErrorCode::InvalidInput,
+            "Catalog search request body must be a JSON object",
+            r#"Use --content '{"search":"sales"}' or provide typed search flags."#,
+        )
+        .into());
+    };
+    if object.contains_key("continuationToken")
+        && ["search", "filter", "highlight"]
+            .iter()
+            .any(|key| object.contains_key(*key))
+    {
+        return Err(FabioError::with_hint(
+            ErrorCode::InvalidInput,
+            "Catalog continuationToken cannot be combined with search, filter, or highlight",
+            "Send only continuationToken and optional pageSize when resuming a catalog search.",
+        )
+        .into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn build_search_body_query_only() {
-        let body = build_search_body(Some("lakehouse"), None, None, None, &[]);
+        let body = build_search_body(
+            Some("lakehouse"),
+            None,
+            None,
+            None,
+            None,
+            &[],
+            &[],
+            &[],
+            false,
+        );
         assert_eq!(body["search"], "lakehouse");
         assert!(body.get("filter").is_none());
         assert!(body.get("pageSize").is_none());
@@ -362,7 +546,17 @@ mod tests {
 
     #[test]
     fn build_search_body_with_type_filter() {
-        let body = build_search_body(Some("test"), Some("Notebook,Lakehouse"), None, Some(5), &[]);
+        let body = build_search_body(
+            Some("test"),
+            Some("Notebook,Lakehouse"),
+            None,
+            None,
+            Some(5),
+            &[],
+            &[],
+            &[],
+            false,
+        );
         assert_eq!(body["search"], "test");
         assert_eq!(body["pageSize"], 5);
         assert_eq!(
@@ -395,13 +589,33 @@ mod tests {
 
     #[test]
     fn build_search_body_single_type_no_parens() {
-        let body = build_search_body(None, Some("Lakehouse"), None, None, &[]);
+        let body = build_search_body(
+            None,
+            Some("Lakehouse"),
+            None,
+            None,
+            None,
+            &[],
+            &[],
+            &[],
+            false,
+        );
         assert_eq!(body["filter"], "Type eq 'Lakehouse'");
     }
 
     #[test]
     fn build_search_body_with_exclude_type() {
-        let body = build_search_body(None, None, Some("Dashboard"), None, &[]);
+        let body = build_search_body(
+            None,
+            None,
+            Some("Dashboard"),
+            None,
+            None,
+            &[],
+            &[],
+            &[],
+            false,
+        );
         assert_eq!(body["filter"], "Type ne 'Dashboard'");
     }
 
@@ -411,8 +625,12 @@ mod tests {
             Some("sales"),
             Some("Notebook"),
             Some("Lakehouse"),
+            None,
             Some(20),
             &[],
+            &[],
+            &[],
+            false,
         );
         assert_eq!(body["search"], "sales");
         assert_eq!(body["pageSize"], 20);
@@ -421,8 +639,8 @@ mod tests {
 
     #[test]
     fn build_catalog_filter_none_when_empty() {
-        assert!(build_catalog_filter(None, None, &[]).is_none());
-        assert!(build_catalog_filter(Some(""), Some("  "), &[]).is_none());
+        assert!(build_catalog_filter(None, None, None, &[], &[], &[]).is_none());
+        assert!(build_catalog_filter(Some(""), Some("  "), None, &[], &[], &[]).is_none());
     }
 
     #[test]
@@ -432,19 +650,58 @@ mod tests {
             Some("revenue"),
             Some("Report,SemanticModel"),
             None,
+            None,
             Some(2),
             &workspaces,
+            &[],
+            &[],
+            false,
         );
         assert_eq!(
             body["filter"],
-            "(Type eq 'Report' or Type eq 'SemanticModel') and WorkspaceId eq '7f2c8a91-3b4d-4e5f-a6b7-c8d9e0f1a2b3'"
+            "(Type eq 'Report' or Type eq 'SemanticModel') and Hierarchy/Workspace/Id eq '7f2c8a91-3b4d-4e5f-a6b7-c8d9e0f1a2b3'"
         );
+    }
+
+    #[test]
+    fn build_search_body_supports_highlights_and_governance_filters() {
+        let labels = vec!["b7e2c4a1-9d3f-4e6a-a1b2-c3d4e5f60718".to_string()];
+        let body = build_search_body(
+            Some("sales"),
+            Some("Table"),
+            None,
+            Some("Lakehouse"),
+            Some(10),
+            &[],
+            &labels,
+            &[
+                CatalogEndorsement::Certified,
+                CatalogEndorsement::MasterData,
+            ],
+            true,
+        );
+        assert_eq!(body["highlight"], true);
+        assert_eq!(
+            body["filter"],
+            "Type eq 'Table' and Hierarchy/Item/Type eq 'Lakehouse' and SensitivityLabel/Id eq 'b7e2c4a1-9d3f-4e6a-a1b2-c3d4e5f60718' and (Endorsement eq 'Certified' or Endorsement eq 'MasterData')"
+        );
+    }
+
+    #[test]
+    fn catalog_request_rejects_highlight_with_continuation() {
+        let error = validate_catalog_request(&serde_json::json!({
+            "continuationToken": "next",
+            "highlight": true
+        }))
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("cannot be combined"), "got: {error}");
     }
 
     #[test]
     fn type_filter_rejects_overlong_value() {
         let value = "x".repeat(51);
-        let error = validate_type_filter_values(Some(&value), None)
+        let error = validate_type_filter_values(Some(&value), None, None)
             .unwrap_err()
             .to_string();
         assert!(error.contains("exceeds 50 characters"), "got: {error}");
@@ -455,7 +712,7 @@ mod tests {
         let value = std::iter::repeat_n("Report", 501)
             .collect::<Vec<_>>()
             .join(",");
-        let error = validate_type_filter_values(Some(&value), None)
+        let error = validate_type_filter_values(Some(&value), None, None)
             .unwrap_err()
             .to_string();
         assert!(error.contains("at most 500"), "got: {error}");

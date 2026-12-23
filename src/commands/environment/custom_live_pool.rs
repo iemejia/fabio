@@ -71,7 +71,9 @@ pub(super) async fn run(
             label: "Custom live-pool hydration",
             job_type: "runCustomLivePool",
             trigger_path: Some(&path),
-            role: "Contributor",
+            permission: crate::commands::item_job::PermissionRequirement::WorkspaceRole(
+                "Contributor",
+            ),
         },
     )
     .await

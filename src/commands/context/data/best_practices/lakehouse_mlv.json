@@ -16,6 +16,7 @@
   },
   "key_commands": {
     "trigger_refresh": "fabio lakehouse refresh-materialized-views --workspace $WS --id $LAKEHOUSE_ID",
+    "get_run_lineage": "fabio lakehouse get-materialized-views-job-instance-lineage --workspace $WS --id $LAKEHOUSE_ID --job-instance-id $JOB_ID --all",
     "list_definitions": "fabio lakehouse list-execution-definitions --workspace $WS --id $LAKEHOUSE_ID",
     "show_definition": "fabio lakehouse show-execution-definition --workspace $WS --id $LAKEHOUSE_ID --execution-definition-id $DEF_ID",
     "create_definition_all_mode": "fabio lakehouse create-execution-definition --workspace $WS --id $LAKEHOUSE_ID --content '{\"displayName\":\"nightly-all\",\"currentLakehouseExecutionContext\":{\"mode\":\"All\"}}'",
@@ -77,7 +78,8 @@
     "1. Create an MLV execution definition with the desired scope and refresh mode.",
     "2. Capture the execution definition ID from the create response (data.id).",
     "3. Create a refresh schedule referencing the definition ID via executionData.mlvExecutionDefinitionId.",
-    "4. Use refresh-materialized-views for ad-hoc refreshes outside the schedule."
+    "4. Use refresh-materialized-views for ad-hoc refreshes outside the schedule.",
+    "5. Inspect a run's immutable dependency graph with get-materialized-views-job-instance-lineage; use matchesFilter to distinguish direct matches from included upstream context."
   ],
   "what_agents_should_do": [
     "Use list-execution-definitions to discover existing definitions before creating new ones.",
@@ -86,7 +88,8 @@
     "Set refreshMode to Full only when incremental refresh would produce stale results (e.g., after major source schema changes).",
     "Use Selected mode with selectedMlvs to limit refresh scope and reduce Spark compute cost.",
     "To update only one field of an execution definition, pass a partial JSON body — only provided fields are updated (PATCH semantics).",
-    "Item references (settings.environment, extendedLineageExecutionContext.selectedLakehouses entries) use the discriminated ItemReferenceById shape: {\"referenceType\":\"ById\",\"itemId\":\"<uuid>\",\"workspaceId\":\"<uuid>\"} — not a bare {\"id\":...} object."
+    "Item references (settings.environment, extendedLineageExecutionContext.selectedLakehouses entries) use the discriminated ItemReferenceById shape: {\"referenceType\":\"ById\",\"itemId\":\"<uuid>\",\"workspaceId\":\"<uuid>\"} — not a bare {\"id\":...} object.",
+    "Lineage pagination is service-controlled. Follow continuation tokens until omitted even if a page is empty; keep filter/orderBy unchanged across the chain, and do not interpret default ordering as dependency or execution order."
   ],
   "error_patterns": {
     "missing_required_fields": "create-execution-definition returns 400 if displayName or currentLakehouseExecutionContext is missing.",

@@ -528,7 +528,9 @@ async fn run(
             label: "Pipeline run",
             job_type: "Pipeline",
             trigger_path: None,
-            role: "Contributor",
+            permission: crate::commands::item_job::PermissionRequirement::WorkspaceRole(
+                "Contributor",
+            ),
         },
     )
     .await

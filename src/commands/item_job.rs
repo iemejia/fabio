@@ -4,14 +4,20 @@
 //! trigger an on-demand job, and (with `--wait`) poll the job instance until it
 //! reaches a terminal state, cancelling on timeout when asked. The bodies were
 //! byte-identical except for the op-name, the `trigger_item_job` job-type, the
-//! message label, and the role — captured here as [`RunSpec`].
+//! message label, and authorization requirement — captured here as [`RunSpec`].
 
 use anyhow::Result;
 
 use crate::cli::Cli;
 use crate::client::FabricClient;
-use crate::errors::enrich_forbidden;
+use crate::errors::{enrich_forbidden, enrich_item_permission};
 use crate::output;
+
+/// Authorization requirement used to enrich a job-trigger permission error.
+pub enum PermissionRequirement<'a> {
+    WorkspaceRole(&'a str),
+    ItemPermission(&'a str),
+}
 
 /// Per-command parameters for [`run_and_wait`].
 pub struct RunSpec<'a> {
@@ -24,8 +30,8 @@ pub struct RunSpec<'a> {
     /// Optional item-type-specific trigger path. When absent, use the generic
     /// item scheduler endpoint with `job_type`. When present, send no body.
     pub trigger_path: Option<&'a str>,
-    /// Minimum role named in the permission-error hint.
-    pub role: &'a str,
+    /// Authorization requirement named in the permission-error hint.
+    pub permission: PermissionRequirement<'a>,
 }
 
 /// Trigger an item job and, when `wait`, poll it to completion.
@@ -64,8 +70,12 @@ pub async fn run_and_wait(
             .await
             .map(|id| (id, None)),
     };
-    let (job_id, first_poll_delay) =
-        trigger_result.map_err(|e| enrich_forbidden(e, spec.op, spec.role))?;
+    let (job_id, first_poll_delay) = trigger_result.map_err(|error| match spec.permission {
+        PermissionRequirement::WorkspaceRole(role) => enrich_forbidden(error, spec.op, role),
+        PermissionRequirement::ItemPermission(permission) => {
+            enrich_item_permission(error, spec.op, permission)
+        }
+    })?;
 
     let tracked = crate::commands::jobs::tracking::TrackedJob::record(
         client, &job_id, spec.op, workspace, id,

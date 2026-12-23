@@ -1461,6 +1461,96 @@ async fn test_list_materialized_views_job_instances_response_shape() {
 }
 
 #[tokio::test]
+async fn test_get_materialized_views_job_instance_lineage_serializes_query_and_response() {
+    use wiremock::matchers::query_param;
+
+    let server = MockServer::start().await;
+    let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+    let lakehouse = "bbbbbbbb-1111-2222-3333-444444444444";
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/workspaces/{workspace}/lakehouses/{lakehouse}/jobs/refreshMaterializedLakeViews/instances/{MLV_JOB_INSTANCE}/lineage"
+        )))
+        .and(query_param("filter", "status eq 'Failed'"))
+        .and(query_param("orderBy", "durationMs desc"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "value": [{
+                "nodeType": "MaterializedLakeView",
+                "fullyQualifiedName": "SalesWorkspace.SalesLakehouse.sales.orders",
+                "lakehouseReference": {
+                    "referenceType": "ById",
+                    "workspaceId": workspace,
+                    "itemId": lakehouse
+                },
+                "schemaName": "sales",
+                "name": "orders",
+                "upstream": [],
+                "authoringLanguage": "PySpark",
+                "notebookReference": {
+                    "referenceType": "ById",
+                    "workspaceId": workspace,
+                    "itemId": "eeeeeeee-1111-2222-3333-444444444444"
+                },
+                "matchesFilter": true,
+                "status": "Failed",
+                "startedDateTime": "2026-08-13T09:15:22Z",
+                "endedDateTime": "2026-08-13T09:15:58Z",
+                "durationMs": 36000,
+                "errorSource": "System",
+                "errorCode": "RefreshFailed",
+                "errorMessage": "Source table scan failed."
+            }],
+            "continuationToken": "next-page"
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let output = common::mock_fabio(&server)
+        .args([
+            "--readonly",
+            "lakehouse",
+            "get-materialized-views-job-instance-lineage",
+            "--workspace",
+            workspace,
+            "--id",
+            lakehouse,
+            "--job-instance-id",
+            MLV_JOB_INSTANCE,
+            "--filter",
+            "status eq 'Failed'",
+            "--order-by",
+            "durationMs desc",
+        ])
+        .assert()
+        .success();
+    let json = parse_json(&output);
+    assert_eq!(json["data"][0]["nodeType"], "MaterializedLakeView");
+    assert_eq!(json["data"][0]["status"], "Failed");
+    assert_eq!(json["data"][0]["durationMs"], 36000);
+    assert_eq!(json["continuationToken"], "next-page");
+}
+
+#[test]
+fn test_get_materialized_views_job_instance_lineage_rejects_invalid_order() {
+    fabio()
+        .args([
+            "lakehouse",
+            "get-materialized-views-job-instance-lineage",
+            "--workspace",
+            "aaaaaaaa-1111-2222-3333-444444444444",
+            "--id",
+            "bbbbbbbb-1111-2222-3333-444444444444",
+            "--job-instance-id",
+            MLV_JOB_INSTANCE,
+            "--order-by",
+            "status desc",
+        ])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("Unsupported lineage order"));
+}
+
+#[tokio::test]
 async fn test_query_materialized_view_execution_details_serializes_reference() {
     let server = MockServer::start().await;
     let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
@@ -1575,6 +1665,34 @@ fn lakehouse_list_materialized_views_job_instances_live() {
         ])
         .assert()
         .success();
+}
+
+#[test]
+#[ignore = "requires FABIO_TEST_SOURCE_WORKSPACE, FABIO_TEST_SOURCE_LAKEHOUSE, and FABIO_TEST_MLV_JOB_INSTANCE"]
+#[serial]
+fn lakehouse_get_materialized_views_job_instance_lineage_live() {
+    let workspace = std::env::var("FABIO_TEST_SOURCE_WORKSPACE").unwrap();
+    let lakehouse = std::env::var("FABIO_TEST_SOURCE_LAKEHOUSE").unwrap();
+    let job = std::env::var("FABIO_TEST_MLV_JOB_INSTANCE").unwrap();
+    let output = fabio()
+        .args([
+            "--wrap-untrusted",
+            "--readonly",
+            "lakehouse",
+            "get-materialized-views-job-instance-lineage",
+            "--workspace",
+            &workspace,
+            "--id",
+            &lakehouse,
+            "--job-instance-id",
+            &job,
+            "--all",
+        ])
+        .timeout(std::time::Duration::from_mins(2))
+        .assert()
+        .success();
+    let json = parse_json(&output);
+    assert!(json["data"].is_array());
 }
 
 #[test]

@@ -452,6 +452,33 @@ pub fn enrich_forbidden(err: anyhow::Error, operation: &str, required_role: &str
     fabio_err.with_replaced_hint(hint, None).into()
 }
 
+/// Enrich a `Forbidden` error for an item-scoped permission requirement.
+///
+/// Some item APIs authorize against granular item permissions rather than a
+/// minimum workspace role. Naming a workspace role for these operations can be
+/// misleading when item-level sharing grants or restricts access independently.
+pub fn enrich_item_permission(
+    err: anyhow::Error,
+    operation: &str,
+    required_permissions: &str,
+) -> anyhow::Error {
+    let Some(fabio_err) = err.downcast_ref::<FabioError>() else {
+        return err;
+    };
+
+    if fabio_err.code != ErrorCode::Forbidden {
+        return err;
+    }
+
+    let hint = format!(
+        "'{operation}' requires {required_permissions} permissions for the item. \
+         Check the item's Manage permissions settings or ask an item/workspace owner \
+         to grant the required access."
+    );
+
+    fabio_err.with_replaced_hint(hint, None).into()
+}
+
 /// Enrich Fabric capacity errors without suggesting workspace-role recovery.
 pub fn enrich_capacity(err: anyhow::Error, operation: &str) -> anyhow::Error {
     let Some(fabio_err) = err.downcast_ref::<FabioError>() else {
@@ -1051,6 +1078,19 @@ mod tests {
         assert_eq!(params.len(), 1);
         assert_eq!(params[0].name.as_deref(), Some("workspaceId"));
         assert_eq!(fabio_err.request_id.as_deref(), Some("req-1"));
+    }
+
+    #[test]
+    fn enrich_item_permission_names_item_scope_and_preserves_metadata() {
+        let err: anyhow::Error = FabioError::new(ErrorCode::Forbidden, "access denied")
+            .set_request_id(Some("req-item".to_string()))
+            .into();
+        let enriched = enrich_item_permission(err, "copy-job run", "execute");
+        let fabio_err = enriched.downcast_ref::<FabioError>().unwrap();
+        assert_eq!(fabio_err.request_id.as_deref(), Some("req-item"));
+        let hint = fabio_err.hint.as_deref().unwrap();
+        assert!(hint.contains("requires execute permissions for the item"));
+        assert!(!hint.contains("workspace role"));
     }
 
     #[test]
