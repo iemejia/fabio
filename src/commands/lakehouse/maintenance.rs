@@ -223,6 +223,167 @@ pub(super) async fn list_materialized_views_job_instances(
 }
 
 #[allow(clippy::too_many_arguments)]
+pub(super) async fn get_materialized_views_job_instance_lineage(
+    cli: &Cli,
+    client: &FabricClient,
+    workspace: &str,
+    id: &str,
+    job_instance_id: &str,
+    filter: Option<&str>,
+    order_by: Option<&str>,
+) -> Result<()> {
+    crate::client::validate_uuid(workspace, "--workspace")?;
+    crate::client::validate_uuid(id, "--id")?;
+    crate::client::validate_uuid(job_instance_id, "--job-instance-id")?;
+    validate_lineage_query(filter, order_by)?;
+
+    let path = materialized_views_lineage_path(workspace, id, job_instance_id, filter, order_by);
+    let response = client
+        .get_list(&path, "value", cli.all, cli.continuation_token.as_deref())
+        .await
+        .map_err(|e| {
+            enrich_forbidden(
+                e,
+                "lakehouse get-materialized-views-job-instance-lineage",
+                "Viewer",
+            )
+        })?;
+    output::render_list_with_token(
+        cli,
+        &response.items,
+        &[
+            "fullyQualifiedName",
+            "nodeType",
+            "status",
+            "matchesFilter",
+            "authoringLanguage",
+            "durationMs",
+            "errorSource",
+            "errorCode",
+        ],
+        &[
+            "FULLY QUALIFIED NAME",
+            "NODE TYPE",
+            "STATUS",
+            "MATCHES FILTER",
+            "LANGUAGE",
+            "DURATION MS",
+            "ERROR SOURCE",
+            "ERROR CODE",
+        ],
+        "fullyQualifiedName",
+        response.continuation_token.as_deref(),
+    );
+    Ok(())
+}
+
+fn validate_lineage_query(filter: Option<&str>, order_by: Option<&str>) -> Result<()> {
+    if filter.is_some_and(|value| value.chars().count() > 4096) {
+        return Err(FabioError::with_hint(
+            ErrorCode::InvalidInput,
+            "Lineage --filter exceeds the 4096-character API limit",
+            "Shorten the filter to at most 4096 characters and no more than 50 conditions.",
+        )
+        .into());
+    }
+    if let Some(value) = filter {
+        let (condition_count, mixes_operators) = lineage_filter_shape(value);
+        if condition_count > 50 {
+            return Err(FabioError::with_hint(
+                ErrorCode::InvalidInput,
+                format!(
+                    "Lineage --filter exceeds the 50-condition API limit ({condition_count} conditions)"
+                ),
+                "Reduce the filter to no more than 50 conditions.",
+            )
+            .into());
+        }
+        if mixes_operators {
+            return Err(FabioError::with_hint(
+                ErrorCode::InvalidInput,
+                "Lineage --filter cannot mix AND and OR conditions",
+                "Join all conditions with either AND or OR, not both.",
+            )
+            .into());
+        }
+    }
+    if let Some(value) = order_by
+        && !matches!(value, "durationMs" | "durationMs asc" | "durationMs desc")
+    {
+        return Err(FabioError::with_hint(
+            ErrorCode::InvalidInput,
+            format!("Unsupported lineage order: '{value}'"),
+            r#"Use --order-by "durationMs asc" or --order-by "durationMs desc"."#,
+        )
+        .into());
+    }
+    Ok(())
+}
+
+fn lineage_filter_shape(filter: &str) -> (usize, bool) {
+    let mut chars = filter.chars().peekable();
+    let mut in_quote = false;
+    let mut word = String::new();
+    let mut and_count = 0;
+    let mut or_count = 0;
+
+    while let Some(character) = chars.next() {
+        if character == '\'' {
+            if in_quote && chars.peek() == Some(&'\'') {
+                chars.next();
+            } else {
+                in_quote.toggle();
+            }
+        } else if !in_quote && character.is_ascii_alphabetic() {
+            word.push(character);
+            continue;
+        }
+
+        if !word.is_empty() {
+            if word.eq_ignore_ascii_case("and") {
+                and_count += 1;
+            } else if word.eq_ignore_ascii_case("or") {
+                or_count += 1;
+            }
+            word.clear();
+        }
+    }
+    if word.eq_ignore_ascii_case("and") {
+        and_count += 1;
+    } else if word.eq_ignore_ascii_case("or") {
+        or_count += 1;
+    }
+
+    let connectors = and_count + or_count;
+    let conditions = usize::from(!filter.trim().is_empty()) + connectors;
+    (conditions, and_count > 0 && or_count > 0)
+}
+
+fn materialized_views_lineage_path(
+    workspace: &str,
+    id: &str,
+    job_instance_id: &str,
+    filter: Option<&str>,
+    order_by: Option<&str>,
+) -> String {
+    let mut path = format!(
+        "/workspaces/{workspace}/lakehouses/{id}/jobs/refreshMaterializedLakeViews/instances/{job_instance_id}/lineage"
+    );
+    let mut parameters = Vec::new();
+    if let Some(value) = filter {
+        parameters.push(format!("filter={}", urlencoding::encode(value)));
+    }
+    if let Some(value) = order_by {
+        parameters.push(format!("orderBy={}", urlencoding::encode(value)));
+    }
+    if !parameters.is_empty() {
+        path.push('?');
+        path.push_str(&parameters.join("&"));
+    }
+    path
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn query_materialized_view_execution_details(
     cli: &Cli,
     client: &FabricClient,
@@ -628,5 +789,63 @@ mod tests {
         assert_eq!(view["lakehouse"]["itemId"], "lakehouse");
         assert_eq!(view["schemaName"], "Sales Ops");
         assert_eq!(view["name"], "Daily.Total");
+    }
+
+    #[test]
+    fn lineage_path_encodes_filter_and_order() {
+        assert_eq!(
+            materialized_views_lineage_path(
+                "workspace",
+                "lakehouse",
+                "job",
+                Some("status eq 'Failed'"),
+                Some("durationMs desc"),
+            ),
+            "/workspaces/workspace/lakehouses/lakehouse/jobs/refreshMaterializedLakeViews/instances/job/lineage?filter=status%20eq%20%27Failed%27&orderBy=durationMs%20desc"
+        );
+    }
+
+    #[test]
+    fn lineage_query_rejects_unsupported_order() {
+        let error = validate_lineage_query(None, Some("status desc"))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("Unsupported lineage order"), "got: {error}");
+    }
+
+    #[test]
+    fn lineage_query_rejects_overlong_filter() {
+        let filter = "x".repeat(4097);
+        let error = validate_lineage_query(Some(&filter), None)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("4096-character"), "got: {error}");
+    }
+
+    #[test]
+    fn lineage_query_rejects_more_than_fifty_conditions() {
+        let filter = std::iter::repeat_n("status eq 'Failed'", 51)
+            .collect::<Vec<_>>()
+            .join(" OR ");
+        let error = validate_lineage_query(Some(&filter), None)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("50-condition"), "got: {error}");
+    }
+
+    #[test]
+    fn lineage_query_rejects_mixed_operators_but_ignores_quoted_words() {
+        validate_lineage_query(
+            Some("fullyQualifiedName contains 'sales and orders' OR status eq 'Failed'"),
+            None,
+        )
+        .unwrap();
+        let error = validate_lineage_query(
+            Some("status eq 'Failed' OR status eq 'Skipped' AND status eq 'Completed'"),
+            None,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("cannot mix AND and OR"), "got: {error}");
     }
 }

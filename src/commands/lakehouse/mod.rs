@@ -950,6 +950,25 @@ pub enum LakehouseCommand {
         #[arg(long, visible_alias = "lakehouse")]
         id: String,
     },
+    /// Get the authorization-filtered lineage graph for a materialized lake view refresh run (preview)
+    #[command(display_order = 64)]
+    GetMaterializedViewsJobInstanceLineage {
+        /// Workspace ID
+        #[arg(short, long, env = "FABIO_WORKSPACE")]
+        workspace: String,
+        /// Lakehouse ID
+        #[arg(long, visible_alias = "lakehouse")]
+        id: String,
+        /// Refresh materialized lake views job instance ID
+        #[arg(long)]
+        job_instance_id: String,
+        /// Filter fullyQualifiedName or status (maximum 4096 characters and 50 conditions)
+        #[arg(long)]
+        filter: Option<String>,
+        /// Sort by duration: "durationMs", "durationMs asc", or "durationMs desc"
+        #[arg(long)]
+        order_by: Option<String>,
+    },
     /// Query one materialized lake view's execution details from a refresh run
     #[command(display_order = 64)]
     QueryMaterializedViewExecutionDetails {
@@ -1881,6 +1900,24 @@ pub async fn execute(cli: &Cli, client: &FabricClient, command: &LakehouseComman
         }
         LakehouseCommand::ListMaterializedViewsJobInstances { workspace, id } => {
             maintenance::list_materialized_views_job_instances(cli, client, workspace, id).await
+        }
+        LakehouseCommand::GetMaterializedViewsJobInstanceLineage {
+            workspace,
+            id,
+            job_instance_id,
+            filter,
+            order_by,
+        } => {
+            maintenance::get_materialized_views_job_instance_lineage(
+                cli,
+                client,
+                workspace,
+                id,
+                job_instance_id,
+                filter.as_deref(),
+                order_by.as_deref(),
+            )
+            .await
         }
         LakehouseCommand::QueryMaterializedViewExecutionDetails {
             workspace,

@@ -1,6 +1,6 @@
 {
-  "command": "fabio catalog search --search \"customer\" --type Table --top 10",
-  "description": "Searches catalog object entries for tables, including their owning item and optional schema parent.",
+  "command": "fabio catalog search --search \"customer\" --type Table --owning-item-type Lakehouse --highlight --top 10",
+  "description": "Searches catalog object entries for lakehouse tables, including their hierarchy, relevance, and optional hit highlights.",
   "response": {
     "data": [
       {
@@ -10,10 +10,12 @@
         "displayName": "dimension_customer",
         "hierarchy": {
           "workspace": {
-            "id": "<workspace-id>"
+            "id": "<workspace-id>",
+            "displayName": "Sales Analytics"
           },
           "item": {
             "id": "<item-id>",
+            "displayName": "Sales Lakehouse",
             "type": "Lakehouse"
           },
           "object": {
@@ -21,12 +23,19 @@
             "displayName": "dbo",
             "type": "Schema"
           }
-        }
+        },
+        "@search.highlights": {
+          "displayName": [
+            "dimension_<em>customer</em>"
+          ]
+        },
+        "@search.score": 8.765432
       }
     ],
-    "count": 1
+    "count": 1,
+    "@search.approxCount": 1
   },
-  "notes": "Object IDs are opaque strings, not GUIDs. Table access is checked on the parent item. Object entries do not carry endorsement or sensitivity-label metadata.",
+  "notes": "Object IDs are opaque strings, not GUIDs. Table access is checked on the parent item. Object entries do not carry endorsement or sensitivity-label metadata. Approximate count is first-page-only and may exceed the accessible result count when more pages exist.",
   "query_examples": [
     {
       "query": "[].hierarchy.item.id",
@@ -35,6 +44,10 @@
     {
       "query": "[].{table:displayName, ownerType:hierarchy.item.type, schema:hierarchy.object.displayName}",
       "description": "Project table, owner type, and schema."
+    },
+    {
+      "query": "[].\"@search.score\"",
+      "description": "Extract relevance scores for comparison within this search."
     }
   ]
 }

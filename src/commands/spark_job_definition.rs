@@ -520,7 +520,9 @@ async fn run(
             label: "Spark job",
             job_type: "sparkjob",
             trigger_path: None,
-            role: "Contributor",
+            permission: crate::commands::item_job::PermissionRequirement::WorkspaceRole(
+                "Contributor",
+            ),
         },
     )
     .await

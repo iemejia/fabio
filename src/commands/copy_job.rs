@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::cli::Cli;
 use crate::client::FabricClient;
-use crate::errors::{ErrorCode, FabioError, enrich_forbidden};
+use crate::errors::{ErrorCode, FabioError, enrich_forbidden, enrich_item_permission};
 use crate::output;
 
 #[derive(Debug, Subcommand)]
@@ -414,7 +414,7 @@ async fn run(
             label: "Copy job run",
             job_type: "Execute",
             trigger_path: Some(&trigger_path),
-            role: "Member",
+            permission: crate::commands::item_job::PermissionRequirement::ItemPermission("execute"),
         },
     )
     .await
@@ -429,7 +429,7 @@ async fn list_runs(cli: &Cli, client: &FabricClient, workspace: &str, id: &str) 
             cli.continuation_token.as_deref(),
         )
         .await
-        .map_err(|e| enrich_forbidden(e, "copy-job list-runs", "Viewer"))?;
+        .map_err(|e| enrich_item_permission(e, "copy-job list-runs", "read"))?;
     output::render_list_with_token(
         cli,
         &response.items,
@@ -543,7 +543,7 @@ async fn create_schedule(
     let data = client
         .post(&execute_schedules_path(workspace, id), &body, false)
         .await
-        .map_err(|e| enrich_forbidden(e, "copy-job create-schedule", "Contributor"))?;
+        .map_err(|e| enrich_item_permission(e, "copy-job create-schedule", "read and write"))?;
     output::render_object(cli, &data, "id");
     Ok(())
 }
@@ -603,7 +603,7 @@ async fn update_schedule(
             &body,
         )
         .await
-        .map_err(|e| enrich_forbidden(e, "copy-job update-schedule", "Contributor"))?;
+        .map_err(|e| enrich_item_permission(e, "copy-job update-schedule", "read and write"))?;
     output::render_object(cli, &data, "id");
     Ok(())
 }
@@ -635,7 +635,7 @@ async fn delete_schedule(
             execute_schedules_path(workspace, id)
         ))
         .await
-        .map_err(|e| enrich_forbidden(e, "copy-job delete-schedule", "Contributor"))?;
+        .map_err(|e| enrich_item_permission(e, "copy-job delete-schedule", "read and write"))?;
     output::render_object(
         cli,
         &serde_json::json!({"id": schedule_id, "status": "deleted"}),

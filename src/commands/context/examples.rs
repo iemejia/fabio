@@ -193,6 +193,10 @@ const OUTPUT_EXAMPLES: &[(&str, &str)] = &[
         include_str!("data/examples/lakehouse_list_tables.json"),
     ),
     (
+        "lakehouse/get-materialized-views-job-instance-lineage",
+        include_str!("data/examples/lakehouse_materialized_views_lineage.json"),
+    ),
+    (
         "lakehouse/create-shortcut",
         include_str!("data/examples/lakehouse_create_shortcut.json"),
     ),

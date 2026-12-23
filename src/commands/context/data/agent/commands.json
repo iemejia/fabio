@@ -4415,6 +4415,40 @@
           "fabio lakehouse list-materialized-views-job-instances --workspace $WS --id $LAKEHOUSE_ID"
         ]
       },
+      "get-materialized-views-job-instance-lineage": {
+        "description": "Get the authorization-filtered lineage graph for a materialized lake view refresh run (preview)",
+        "flags": {
+          "--workspace": {
+            "type": "string",
+            "required": true,
+            "description": "Workspace ID"
+          },
+          "--id": {
+            "type": "string",
+            "required": true,
+            "description": "Lakehouse ID"
+          },
+          "--job-instance-id": {
+            "type": "string",
+            "required": true,
+            "description": "Refresh materialized lake views job instance ID"
+          },
+          "--filter": {
+            "type": "string",
+            "description": "Filter fullyQualifiedName or status (maximum 4096 characters and 50 conditions)"
+          },
+          "--order-by": {
+            "type": "string",
+            "description": "Sort by duration: \"durationMs\", \"durationMs asc\", or \"durationMs desc\""
+          }
+        },
+        "mutates": false,
+        "returns": "list",
+        "examples": [
+          "fabio lakehouse get-materialized-views-job-instance-lineage --workspace $WS --id $LAKEHOUSE_ID --job-instance-id $JOB_ID --all",
+          "fabio lakehouse get-materialized-views-job-instance-lineage --workspace $WS --id $LAKEHOUSE_ID --job-instance-id $JOB_ID --filter \"status eq 'Failed'\" --order-by \"durationMs desc\""
+        ]
+      },
       "query-materialized-view-execution-details": {
         "description": "Query one materialized lake view's execution details from a refresh run",
         "flags": {
@@ -5801,19 +5835,23 @@
     "description": "Search the Fabric catalog",
     "subcommands": {
       "search": {
-        "description": "Search the Fabric catalog",
+        "description": "Search `OneLake` catalog entries across accessible workspaces",
         "flags": {
           "--search": {
             "type": "string",
-            "description": "Search text; supports quoted phrases, *, ?, and && operators"
+            "description": "Search names, descriptions, workspace names, and object column/path metadata"
           },
           "--type": {
             "type": "string",
-            "description": "Filter by entry type (e.g., Report, Lakehouse, Workspace, Table). Comma-separated for multiple"
+            "description": "Filter by entry type (e.g., Report, Lakehouse, `WorkspaceApp`, Table). Comma-separated for multiple"
           },
           "--exclude-type": {
             "type": "string",
             "description": "Exclude item types from results. Comma-separated for multiple"
+          },
+          "--owning-item-type": {
+            "type": "string",
+            "description": "Filter object entries by owning item type (e.g., Lakehouse). Comma-separated for multiple"
           },
           "--top": {
             "type": "integer",
@@ -5826,6 +5864,30 @@
             },
             "description": "Filter entries to a workspace ID (repeat up to 12 times)"
           },
+          "--sensitivity-label": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Filter by sensitivity label ID (repeat up to 12 times)"
+          },
+          "--endorsement": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "Promoted",
+                "Certified",
+                "MasterData",
+                "None"
+              ]
+            },
+            "description": "Filter by endorsement status (Promoted, Certified, `MasterData`, or None)"
+          },
+          "--highlight": {
+            "type": "bool",
+            "description": "Return matched snippets in @search.highlights"
+          },
           "--file": {
             "type": "string",
             "description": "Path to JSON file with full search request body"
@@ -5836,7 +5898,12 @@
           }
         },
         "mutates": false,
-        "returns": "object"
+        "returns": "list",
+        "examples": [
+          "fabio catalog search --search \"sales\" --type WorkspaceApp --highlight --top 25",
+          "fabio catalog search --type Table --owning-item-type Lakehouse --endorsement Certified --workspace $WS",
+          "fabio catalog search --sensitivity-label $LABEL_ID --endorsement None --all"
+        ]
       }
     }
   },

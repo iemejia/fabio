@@ -659,6 +659,9 @@ fn render_table(items: &[Value], columns: &[&str], headers: &[&str]) {
 
 /// Resolve a dot-notation path to a nested JSON value.
 fn resolve_nested<'a>(value: &'a Value, path: &str) -> &'a Value {
+    if let Some(exact) = value.get(path) {
+        return exact;
+    }
     let mut current = value;
     for part in path.split('.') {
         match current.get(part) {
@@ -1755,6 +1758,18 @@ mod tests {
         assert_eq!(
             resolve_nested(&obj, "properties.queryServiceUri"),
             &Value::String("https://example.com".into())
+        );
+    }
+
+    #[test]
+    fn resolve_nested_prefers_exact_key_containing_dots() {
+        let obj = serde_json::json!({
+            "@search.score": 1.25,
+            "@search": {"score": 9.5}
+        });
+        assert_eq!(
+            resolve_nested(&obj, "@search.score"),
+            &serde_json::json!(1.25)
         );
     }
 
