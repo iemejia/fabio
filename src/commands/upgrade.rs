@@ -203,11 +203,7 @@ async fn fetch_latest_version() -> Result<String> {
         )
     })?;
 
-    let version = release
-        .tag_name
-        .strip_prefix('v')
-        .unwrap_or(&release.tag_name)
-        .to_string();
+    let version = release.tag_name.trim_prefix('v').to_string();
     Ok(version)
 }
 

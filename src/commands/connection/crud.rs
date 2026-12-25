@@ -171,10 +171,11 @@ pub(super) async fn create(
     let connection_params: Vec<Value> = if let Some(obj) = params.as_object() {
         obj.iter()
             .map(|(k, v)| {
+                let value = v.as_str().map_or_else(|| v.to_string(), ToOwned::to_owned);
                 json!({
                     "dataType": "Text",
                     "name": k,
-                    "value": v.as_str().unwrap_or(&v.to_string()),
+                    "value": value,
                 })
             })
             .collect()

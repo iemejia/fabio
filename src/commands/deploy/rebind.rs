@@ -195,8 +195,7 @@ fn collect_item_files_inner(
             collect_item_files_inner(root, &path, files)?;
         } else if path.is_file() {
             let rel = path
-                .strip_prefix(root)
-                .unwrap_or(&path)
+                .trim_prefix(root)
                 .components()
                 .map(|c| c.as_os_str().to_string_lossy())
                 .collect::<Vec<_>>()

@@ -697,8 +697,7 @@ fn read_parts_recursive(
 
             // Compute relative path from base_dir
             let rel_path = path
-                .strip_prefix(base_dir)
-                .unwrap_or(&path)
+                .trim_prefix(base_dir)
                 .to_string_lossy()
                 // Normalize to forward slashes for Fabric API
                 .replace('\\', "/");
