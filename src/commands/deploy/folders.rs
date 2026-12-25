@@ -105,8 +105,7 @@ fn discover_folders_recursive(
     // Only add as folder if it contains item descendants AND is not the root
     if has_items && current != root {
         let relative = current
-            .strip_prefix(root)
-            .unwrap_or(current)
+            .trim_prefix(root)
             .to_string_lossy()
             .replace('\\', "/");
         let path = format!("/{relative}");
@@ -141,8 +140,7 @@ pub fn item_folder_path(source_dir: &Path, item_dir: &Path) -> String {
     }
 
     let relative = parent
-        .strip_prefix(source_dir)
-        .unwrap_or(parent)
+        .trim_prefix(source_dir)
         .to_string_lossy()
         .replace('\\', "/");
 

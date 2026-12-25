@@ -666,11 +666,7 @@ fn collect_local_files(
                 ))
             })?;
             // Compute relative path with forward slashes
-            let rel = path
-                .strip_prefix(base)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/");
+            let rel = path.trim_prefix(base).to_string_lossy().replace('\\', "/");
             map.insert(
                 rel,
                 FileInfo {

@@ -553,10 +553,7 @@ async fn table_schema_via_delta_log(
         // Strip the item-id prefix to get the path for download
         // e.g., "{item_id}/Tables/mytable/_delta_log/00000000000000000000.json"
         //     → "Tables/mytable/_delta_log/00000000000000000000.json"
-        let download_path = file_path
-            .strip_prefix(&format!("{id}/"))
-            .unwrap_or(file_path)
-            .to_string();
+        let download_path = file_path.trim_prefix(&format!("{id}/")).to_string();
 
         let Ok(bytes) = client
             .download_onelake_file(workspace, id, &download_path)

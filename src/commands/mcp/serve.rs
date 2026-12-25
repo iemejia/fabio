@@ -417,7 +417,10 @@ fn build_cli_args(group: &str, cmd: &str, arguments: &Value) -> Vec<String> {
                 Value::Array(arr) => {
                     for item in arr {
                         args.push(flag.clone());
-                        args.push(item.as_str().unwrap_or(&item.to_string()).to_owned());
+                        args.push(
+                            item.as_str()
+                                .map_or_else(|| item.to_string(), ToOwned::to_owned),
+                        );
                     }
                 }
                 _ => {
