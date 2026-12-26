@@ -70,6 +70,44 @@ fn catalog_search_table_objects_live() {
 }
 
 #[test]
+#[ignore = "requires a matching catalog search term in FABIO_TEST_CATALOG_SEARCH"]
+#[serial]
+fn catalog_search_highlights_and_score_live() {
+    let term = std::env::var("FABIO_TEST_CATALOG_SEARCH").unwrap();
+    let output = fabio()
+        .args([
+            "--readonly",
+            "--wrap-untrusted",
+            "catalog",
+            "search",
+            "--search",
+            &term,
+            "--highlight",
+            "--top",
+            "10",
+        ])
+        .assert()
+        .success();
+    let json = parse_json(&output);
+    assert!(json["@search.approxCount"].is_u64());
+    let hits = json["data"].as_array().unwrap();
+    assert!(
+        hits.iter().any(|hit| {
+            hit["@search.score"].is_number()
+                && hit["@search.highlights"].as_object().is_some_and(|fields| {
+                    fields
+                        .values()
+                        .filter_map(serde_json::Value::as_array)
+                        .flatten()
+                        .filter_map(serde_json::Value::as_str)
+                        .any(|snippet| snippet.contains("<em>"))
+                })
+        }),
+        "expected a scored result with a highlighted match"
+    );
+}
+
+#[test]
 #[ignore = "requires live Fabric tenant"]
 #[serial]
 fn catalog_search_with_top() {
@@ -449,7 +487,8 @@ fn catalog_search_all_retains_top_across_pages() {
             })))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "value": [{"id": "first"}],
-                "continuationToken": "next-page"
+                "continuationToken": "next-page",
+                "@search.approxCount": 17
             })))
             .expect(1)
             .mount(&server)
@@ -480,6 +519,7 @@ fn catalog_search_all_retains_top_across_pages() {
         .success();
     let json = parse_json(&output);
     assert_eq!(json["data"].as_array().unwrap().len(), 2);
+    assert_eq!(json["@search.approxCount"], 17);
 }
 
 #[test]

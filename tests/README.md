@@ -42,6 +42,21 @@ submission/acknowledgement behavior. No tests prune the developer's ledger or
 replay a live upgrade; these tests do not simulate hardware power loss or replace
 Windows runtime CI.
 
+For catalog relevance and refresh lineage, run the opt-in tests by name:
+
+```bash
+cargo test --test e2e_catalog catalog_search_highlights_and_score_live -- --ignored --exact
+cargo test --test e2e_lakehouse lakehouse_materialized_view_lineage_missing_run_live -- --ignored --exact
+cargo test --test e2e_lakehouse lakehouse_get_materialized_views_job_instance_lineage_live -- --ignored --exact
+```
+
+Set `FABIO_TEST_CATALOG_SEARCH` to a term that matches a visible catalog entry.
+For lineage, set `FABIO_TEST_SOURCE_WORKSPACE` and `FABIO_TEST_SOURCE_LAKEHOUSE`;
+the positive test also needs `FABIO_TEST_MLV_JOB_INSTANCE` for a completed
+refresh with at least one visible view. All three tests are read-only. Copy Job
+item-permission denial hints are tested with mock HTTP 403 responses in
+`e2e_copy_job`.
+
 `cargo test --test e2e_deploy_failures` exercises local-only batch evidence:
 sequential/parallel/ordered actions, one uncertain bulk request, mixed/unusable
 member results, source accounting, legacy field/code compatibility, nonfatal

@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{TestConfig, extract_data, fabio, parse_json};
+use common::{TestConfig, extract_data, fabio, parse_error, parse_json};
 use serial_test::serial;
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
@@ -10,6 +10,76 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 const WORKSPACE: &str = "aaaaaaaa-1111-2222-3333-444444444444";
 const COPY_JOB: &str = "bbbbbbbb-1111-2222-3333-444444444444";
 const INSTANCE: &str = "cccccccc-1111-2222-3333-444444444444";
+
+#[tokio::test]
+async fn copy_job_forbidden_errors_name_item_permissions() {
+    let server = MockServer::start().await;
+    let job = format!("/workspaces/{WORKSPACE}/copyJobs/{COPY_JOB}/jobs/execute");
+    let instances = format!("{job}/instances");
+    let schedules = format!("{job}/schedules");
+    let schedule = format!("{schedules}/{INSTANCE}");
+    let cases: [(&str, &str, &str, &[&str], &str); 5] = [
+        ("GET", &instances, "list-runs", &[], "read"),
+        ("POST", &instances, "run", &[], "execute"),
+        (
+            "POST",
+            &schedules,
+            "create-schedule",
+            &[
+                "--config",
+                r#"{"type":"Cron","startDateTime":"2026-01-01T00:00:00","endDateTime":"2026-12-31T23:59:00","localTimeZoneId":"UTC","interval":10}"#,
+            ],
+            "read and write",
+        ),
+        (
+            "PATCH",
+            &schedule,
+            "update-schedule",
+            &["--schedule-id", INSTANCE, "--enabled", "false"],
+            "read and write",
+        ),
+        (
+            "DELETE",
+            &schedule,
+            "delete-schedule",
+            &["--schedule-id", INSTANCE],
+            "read and write",
+        ),
+    ];
+    for (verb, route, command, args, permission) in cases {
+        Mock::given(method(verb))
+            .and(path(route))
+            .respond_with(ResponseTemplate::new(403).set_body_json(serde_json::json!({
+                "errorCode": "InsufficientPrivileges", "message": "Access denied"
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let output = common::mock_fabio(&server)
+            .args([
+                "copy-job",
+                command,
+                "--workspace",
+                WORKSPACE,
+                "--id",
+                COPY_JOB,
+            ])
+            .args(args)
+            .assert()
+            .code(4);
+        let error = parse_error(&output);
+        assert_eq!(error["error"]["code"], "FORBIDDEN");
+        let hint = error["error"]["hint"].as_str().unwrap();
+        assert!(
+            hint.contains(&format!(
+                "'copy-job {command}' requires {permission} permissions for the item"
+            )),
+            "{hint}"
+        );
+        assert!(!hint.contains("workspace role"), "{hint}");
+    }
+    server.verify().await;
+}
 
 #[test]
 fn copy_job_list_runs_preserves_pagination_and_supports_all_and_resume() {
