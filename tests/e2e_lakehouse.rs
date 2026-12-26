@@ -1530,6 +1530,71 @@ async fn test_get_materialized_views_job_instance_lineage_serializes_query_and_r
     assert_eq!(json["continuationToken"], "next-page");
 }
 
+#[tokio::test]
+async fn materialized_view_lineage_keeps_query_when_an_empty_page_has_a_token() {
+    use wiremock::matchers::query_param;
+
+    let server = MockServer::start().await;
+    let workspace = "aaaaaaaa-1111-2222-3333-444444444444";
+    let lakehouse = "bbbbbbbb-1111-2222-3333-444444444444";
+    let route = format!(
+        "/workspaces/{workspace}/lakehouses/{lakehouse}/jobs/refreshMaterializedLakeViews/instances/{MLV_JOB_INSTANCE}/lineage"
+    );
+    let token = "page 2/+==";
+    let filter = "status eq 'Completed'";
+    let order = "durationMs asc";
+    Mock::given(method("GET"))
+        .and(path(&route))
+        .and(query_param("filter", filter))
+        .and(query_param("orderBy", order))
+        .and(|request: &wiremock::Request| {
+            request
+                .url
+                .query_pairs()
+                .all(|(key, _)| key != "continuationToken")
+        })
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "value": [], "continuationToken": token
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(&route))
+        .and(query_param("filter", filter))
+        .and(query_param("orderBy", order))
+        .and(query_param("continuationToken", token))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "value": [{"nodeType": "DeltaTable", "status": "Completed"}]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let output = common::mock_fabio(&server)
+        .args([
+            "--readonly",
+            "--all",
+            "lakehouse",
+            "get-materialized-views-job-instance-lineage",
+            "--workspace",
+            workspace,
+            "--id",
+            lakehouse,
+            "--job-instance-id",
+            MLV_JOB_INSTANCE,
+            "--filter",
+            filter,
+            "--order-by",
+            order,
+        ])
+        .assert()
+        .success();
+    let json = parse_json(&output);
+    assert_eq!(json["count"], 1);
+    assert_eq!(json["data"][0]["nodeType"], "DeltaTable");
+    assert!(json.get("continuationToken").is_none());
+}
+
 #[test]
 fn test_get_materialized_views_job_instance_lineage_rejects_invalid_order() {
     fabio()
@@ -1692,7 +1757,46 @@ fn lakehouse_get_materialized_views_job_instance_lineage_live() {
         .assert()
         .success();
     let json = parse_json(&output);
-    assert!(json["data"].is_array());
+    let nodes = json["data"]
+        .as_array()
+        .expect("expected a lineage node list");
+    assert!(
+        nodes
+            .iter()
+            .any(|node| node["nodeType"] == "MaterializedLakeView"),
+        "a completed MLV fixture must return a visible view node"
+    );
+    assert!(
+        nodes
+            .iter()
+            .all(|node| node["fullyQualifiedName"].is_string() && node["upstream"].is_array())
+    );
+}
+
+#[test]
+#[ignore = "requires FABIO_TEST_SOURCE_WORKSPACE and FABIO_TEST_SOURCE_LAKEHOUSE"]
+#[serial]
+fn lakehouse_materialized_view_lineage_missing_run_live() {
+    let workspace = std::env::var("FABIO_TEST_SOURCE_WORKSPACE").unwrap();
+    let lakehouse = std::env::var("FABIO_TEST_SOURCE_LAKEHOUSE").unwrap();
+    let missing_job = uuid::Uuid::new_v4().to_string();
+    let output = fabio()
+        .args([
+            "--wrap-untrusted",
+            "--readonly",
+            "lakehouse",
+            "get-materialized-views-job-instance-lineage",
+            "--workspace",
+            &workspace,
+            "--id",
+            &lakehouse,
+            "--job-instance-id",
+            &missing_job,
+        ])
+        .timeout(std::time::Duration::from_mins(2))
+        .assert()
+        .code(5);
+    assert_eq!(common::parse_error(&output)["error"]["code"], "NOT_FOUND");
 }
 
 #[test]
