@@ -104,11 +104,18 @@ One-time repo setup: **Settings → Pages → Source = "GitHub Actions"**.
   [GHSA-4x64-245j-54h4](https://github.com/advisories/GHSA-4x64-245j-54h4),
   [GHSA-2xp8-p559-r942](https://github.com/advisories/GHSA-2xp8-p559-r942), and
   [GHSA-9j36-46c5-8qff](https://github.com/advisories/GHSA-9j36-46c5-8qff).
-  SVGO and its selector engine still request `^7.0.0`. The published JavaScript
+  SVGO still requests `^7.0.0`. The published JavaScript
   matches a rebuild of upstream tag `v8.1.0`, and the lockfile pins the tarball.
   The docs tests exercise selector parsing and SVG style inlining with the
   override. Remove it once Astro's dependency tree resolves a fixed release
   without the override and the audit, docs tests, and build pass.
+
+- SVGO's `css-select` is temporarily pinned to upstream `7.0.0` to pick up
+  `domutils@4.1.2`, which fixes the DOM traversal advisories reported by `npm audit`.
+  This matches the dependency upgrade proposed in [SVGO #2357](https://github.com/svg/svgo/pull/2357).
+  The docs tests check SVG style inlining through both Node entry points because
+  `css-select` 7 is ESM-only. Remove the override once the audit, tests, and docs
+  build pass with the fixes in a released SVGO version.
 
 - Pin exact dependency versions in `package.json` (no `^`/`~`).
 - The RSS toolchain resolves upstream `fast-xml-parser@5.12.1`, which fixes

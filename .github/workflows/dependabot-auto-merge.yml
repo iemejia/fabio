@@ -4,7 +4,7 @@ on:
   # The privileged job reads GitHub metadata only. It never checks out or
   # downloads content from the unprivileged pull request run.
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, Documentation]
     types: [completed]
 
 permissions: {}
@@ -16,9 +16,14 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.actor.login == 'dependabot[bot]' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.path == '.github/workflows/ci.yml'
+      (github.event.workflow_run.path == '.github/workflows/ci.yml' ||
+       github.event.workflow_run.path == '.github/workflows/docs.yml')
     runs-on: ubuntu-latest
+    concurrency:
+      group: dependabot-automerge-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: false
     permissions:
+      actions: read
       contents: write
       pull-requests: write
 
@@ -30,7 +35,7 @@ jobs:
           prs=$(gh api --method GET "repos/$GH_REPO/pulls" \
             -f state=open -f base="$BASE_REF" -f head="${GH_REPO%%/*}:$HEAD_REF")
           number=$(jq -r --arg repo "$GH_REPO" --arg sha "$HEAD_SHA" --arg base "$BASE_REF" '
-            [.[] | select(.user.login == "dependabot[bot]" and .state == "open" and (.draft | not) and
+            [.[] | select(.user.login == "dependabot[bot]" and .state == "open" and (.draft | not) and .auto_merge == null and
               .base.ref == $base and .head.repo.full_name == $repo and .head.sha == $sha)] |
             if length == 1 then .[0].number else empty end
           ' <<< "$prs")
@@ -38,6 +43,30 @@ jobs:
             echo 'Skipping a stale or ineligible Dependabot pull request.'
             exit 0
           fi
+
+          workflow_passed() {
+            local conclusion
+            conclusion=$(gh api --method GET "repos/$GH_REPO/actions/workflows/$1/runs" \
+              -f event=pull_request -f branch="$HEAD_REF" -f head_sha="$HEAD_SHA" -f per_page=1 \
+              --jq '.workflow_runs[0] | select(.status == "completed") | .conclusion') || exit 1
+            [[ "$conclusion" == 'success' ]]
+          }
+
+          if ! workflow_passed ci.yml; then
+            echo 'Waiting for a successful CI run for this revision.'
+            exit 0
+          fi
+
+          # Match the Documentation workflow's pull_request paths. Check both
+          # sides of renames, and use the API so no PR code runs with write access.
+          docs_files=$(gh api --paginate --method GET "repos/$GH_REPO/pulls/$number/files" \
+            -f per_page=100 --jq '.[] | (.filename, .previous_filename) | strings |
+              select(test("^(docs/|src/commands/context/data/agent/commands\\.json$|\\.github/workflows/docs\\.yml$)"))')
+          if [[ -n "$docs_files" ]] && ! workflow_passed docs.yml; then
+            echo 'Waiting for a successful Documentation run for this revision.'
+            exit 0
+          fi
+
           gh pr merge "$number" --auto --rebase --match-head-commit "$HEAD_SHA"
         env:
           GH_REPO: ${{ github.repository }}
