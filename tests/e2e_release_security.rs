@@ -91,6 +91,10 @@ fn dependabot_automerge_only_handles_successful_ci_for_the_same_revision() {
         "../.github/workflows/dependabot-auto-merge.yml"
     ));
     assert_eq!(config["on"]["workflow_run"]["workflows"][0], "CI");
+    assert_eq!(
+        config["on"]["workflow_run"]["workflows"][1],
+        "Documentation"
+    );
     assert_eq!(config["on"]["workflow_run"]["types"][0], "completed");
     assert!(config["on"].get("pull_request_target").is_none());
     let job = &config["jobs"]["enable-automerge"];
@@ -98,11 +102,26 @@ fn dependabot_automerge_only_handles_successful_ci_for_the_same_revision() {
     assert!(condition.contains("workflow_run.conclusion == 'success'"));
     assert!(condition.contains("workflow_run.actor.login == 'dependabot[bot]'"));
     assert!(condition.contains("workflow_run.head_repository.full_name == github.repository"));
+    assert!(condition.contains("workflow_run.path == '.github/workflows/docs.yml'"));
+    assert_eq!(job["permissions"]["actions"], "read");
     let steps = job["steps"].as_sequence().unwrap();
     assert_eq!(steps.len(), 1);
     assert!(steps[0].get("uses").is_none());
     let run = steps[0]["run"].as_str().unwrap();
     assert!(run.contains(".head.sha == $sha"));
+    assert!(
+        run.contains("-f event=pull_request -f branch=\"$HEAD_REF\" -f head_sha=\"$HEAD_SHA\"")
+    );
+    let merge = run.find("gh pr merge").unwrap();
+    for gate in [
+        "if ! workflow_passed ci.yml",
+        "if [[ -n \"$docs_files\" ]] && ! workflow_passed docs.yml",
+    ] {
+        assert!(
+            run.find(gate).unwrap() < merge,
+            "missing merge gate: {gate}"
+        );
+    }
     assert!(run.contains("--rebase --match-head-commit \"$HEAD_SHA\""));
 }
 

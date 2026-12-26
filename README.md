@@ -1043,7 +1043,7 @@ Configuration: [`prek.toml`](prek.toml)
 - GitHub Actions CI runs on 6 targets: x64 + arm64 for Linux, macOS, and Windows
 - Release workflow: tag-triggered, builds 5 binaries with SHA256 checksums (Linux x64/arm64, macOS arm64, Windows x64/arm64)
 - Cargo PR checks block newly introduced findings; strict Cargo and npm audits gate releases
-- Dependabot groups security updates per ecosystem; its same-repository PRs can auto-merge after CI passes
+- Dependabot groups security updates per ecosystem; its same-repository PRs can auto-merge after CI and any applicable Documentation checks pass
 - Daily/manual Cargo security remediation opens one lockfile-only PR for compatible fixes (see below)
 - Twice-weekly/manual Fabric REST API spec sync generates a reviewed PR (see below)
 - CodeQL and Secret Scanning enabled
@@ -1086,7 +1086,13 @@ daily remediation run, and the strict release gate. PR builds use the same
 committed dependency versions (`--locked`).
 
 `.github/dependabot.yml` groups Cargo and npm **security** updates separately from
-ordinary version updates. `.github/workflows/cargo-security-updates.yml` also
+ordinary version updates. Dependabot opens npm fixes it can resolve within the
+dependency tree. For PRs that affect the docs build, auto-merge waits for both
+CI and the Documentation workflow, including the strict npm audit, on the same
+revision. Fixes that require changing dependency constraints or adding an
+override may still need review.
+
+`.github/workflows/cargo-security-updates.yml` also
 checks the default branch against RustSec daily at 07:00 UTC and on manual dispatch,
 covering findings that Dependabot has not yet turned into a PR.
 
