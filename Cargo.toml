@@ -78,7 +78,7 @@ mssql-tds = { git = "https://github.com/iemejia/mssql-rs.git", rev = "bb063b01fa
 urlencoding = "2"
 
 # XML parsing (OWL/RDF ontology import)
-quick-xml = "0.42"
+quick-xml = "0.43"
 
 # Same-directory atomic receipt snapshots (locking uses std::fs::File).
 tempfile = "3.27.0"
