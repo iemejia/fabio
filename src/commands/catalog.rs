@@ -38,7 +38,7 @@ pub enum CatalogCommand {
     /// Search `OneLake` catalog entries across accessible workspaces
     #[command(display_order = 1)]
     Search {
-        /// Search names, descriptions, workspace names, and object column/path metadata
+        /// Search names/descriptions; item/app workspace names; object column/path metadata
         #[arg(short = 's', long = "search")]
         search_query: Option<String>,
 

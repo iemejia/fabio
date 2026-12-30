@@ -5839,7 +5839,7 @@
         "flags": {
           "--search": {
             "type": "string",
-            "description": "Search names, descriptions, workspace names, and object column/path metadata"
+            "description": "Search names/descriptions; item/app workspace names; object column/path metadata"
           },
           "--type": {
             "type": "string",

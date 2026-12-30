@@ -35,7 +35,7 @@
     "count": 1,
     "@search.approxCount": 1
   },
-  "notes": "Object IDs are opaque strings, not GUIDs. Table access is checked on the parent item. Object entries do not carry endorsement or sensitivity-label metadata. Approximate count is first-page-only and may exceed the accessible result count when more pages exist.",
+  "notes": "Object IDs are opaque strings, not GUIDs. Table access is checked on the parent item. Object text search matches object names/descriptions, column names/descriptions, and the path within the owning item, but not the workspace display name; use --workspace to emit a Hierarchy/Workspace/Id filter. Object entries do not return workspaceName highlights, endorsement, or sensitivity-label metadata. Approximate count is first-page-only and may exceed the accessible result count when more pages exist.",
   "query_examples": [
     {
       "query": "[].hierarchy.item.id",

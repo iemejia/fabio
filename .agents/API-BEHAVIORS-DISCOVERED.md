@@ -1457,6 +1457,7 @@ fabio report get-definition --workspace $WS --id $REPORT_ID
 - **Create is LRO**: Returns 202, requires polling.
 - **getDefinition is LRO**: Returns `EventSchemaSetDefinition.json` + `.platform`.
 - **Endpoint pattern**: `/workspaces/{ws}/eventSchemaSets/{id}`.
+- **Item responses no longer expose `properties.oneLakeRootPath` (Dec 2026 spec)**: list/show responses now use the common item shape without an EventSchemaSet-specific `properties` object. Fabio renders raw response JSON and did not deserialize or query this removed field, so no transport change is required.
 
 ## User Data Function API Behaviors Discovered
 - **Definition file**: `definition.json` (standard path).
@@ -1703,7 +1704,7 @@ Fabric's Cosmos DB uses the **same engine as Azure Cosmos DB for NoSQL**, so fab
 
 ## Catalog API Behaviors Discovered
 - **Workspace apps, governance metadata, highlights, and relevance (Dec 22 2026 spec)**: catalog results now include `WorkspaceApp` entries and app-published items may carry `hierarchy.workspaceApp`. Fabric-item/workspace-app entries can include `endorsement.status` (`Promoted|Certified|MasterData`) and `sensitivityLabel` (`id`, optional display name and parent). Text searches return relative, unbounded `@search.score` values that are comparable only within the same search. `highlight:true` adds field-specific `@search.highlights` snippets with matched terms wrapped in `<em>` tags. The optional first-page `@search.approxCount` is exact only when that page is also the last; with more pages it is a pre-permission estimate and may exceed accessible results. Catalog discovery evaluates control-plane Read access, not OneLake/data-plane security; however, semantic-model tables protected by object-level security are omitted regardless of the caller's effective OLS access.
-- **Catalog filter grammar changed/expanded (Dec 22 2026 spec)**: workspace filtering is now `Hierarchy/Workspace/Id` (not `WorkspaceId`). Object entries can be filtered by `Hierarchy/Item/Type`; governance filters are `SensitivityLabel/Id` (maximum 12 values) and `Endorsement` (maximum 5 values, with `None` for unendorsed entries). `Type` now includes `WorkspaceApp`. A continuation token carries `highlight` in addition to search/filter/page size and must not be combined with a new `highlight` value. Search also matches object column names/descriptions and object paths. The invalid-body error name changed from `InvalidRequest` to `InvalidInput`.
+- **Catalog filter grammar changed/expanded (Dec 22 2026 spec; clarified Dec 29)**: workspace filtering is now `Hierarchy/Workspace/Id` (not `WorkspaceId`). Object entries can be filtered by `Hierarchy/Item/Type`; governance filters are `SensitivityLabel/Id` (maximum 12 values) and `Endorsement` (maximum 5 values, with `None` for unendorsed entries). `Type` now includes `WorkspaceApp`. A continuation token carries `highlight` in addition to search/filter/page size and must not be combined with a new `highlight` value. Search matches workspace display names only for Fabric items and workspace apps. Object search matches object names/descriptions, column names/descriptions, and paths within the owning item, but NOT the workspace display name; object entries therefore do not return `@search.highlights.workspaceName`. Use `Hierarchy/Workspace/Id` (fabio `--workspace`) to find objects in a specific workspace. The invalid-body error name changed from `InvalidRequest` to `InvalidInput`.
   - **Live acceptance**: text search returned scores, `<em>` highlights and an approximate count; workspace and owner filters returned matching rows, and a highlighted browse token resumed without repeating the original options. Sensitivity-label and WorkspaceApp filters were accepted but returned no matches in the test tenant.
 - **Nonempty object-table results confirmed live (November 2026):** bounded tenant catalog search returned Object/Table rows with opaque IDs and owning-item/workspace hierarchy. The live E2E test now requires a real row rather than passing on an empty result; all tenant-specific values stayed in private validation output.
 - **Catalog object entries and table discovery (Nov 2026 spec):** `catalog search` can now return `catalogEntryType:"Object"` entries. The initial object kind is `type:"Table"`; matching a table name, column name, or description can produce a table hit whose `id` is an opaque non-GUID identifier. Object hierarchy is `hierarchy.workspace`, `hierarchy.item:{id,type}`, and optional `hierarchy.object:{id,displayName,type}` for an intermediate parent such as a schema. Current table owners are Lakehouse, SemanticModel, or MirroredDatabase items. Object hits carry no endorsement or sensitivity label; governance metadata remains on the owning item. Read permission is evaluated on that parent item. Use `--type Table` to filter table hits.
@@ -2278,6 +2279,7 @@ Git commands are run with CWD set to source directory. Returns `None` entirely i
 ## Data Build Tool Job API Behaviors Discovered
 - **Item type**: `DataBuildToolJob` (preview item type for dbt integration).
 - **Endpoint pattern**: `/workspaces/{ws}/dataBuildToolJobs/{id}`.
+- **Item responses no longer expose `properties.oneLakeRootPath` (Dec 2026 spec)**: list/show responses now use the common item shape. Fabio's JSON passthrough had no dependency on this removed field.
 - **Run uses item-specific path**: `POST /workspaces/{ws}/dataBuildToolJobs/{id}/jobs/execute/instances` (NOT the generic items job endpoint). Uses `trigger_item_job(workspace, id, "execute", None)` for proper job ID extraction from Location header.
 - **Run supports --wait/--timeout/--cancel-on-timeout**: Polls `GET /workspaces/{ws}/items/{id}/jobs/instances/{job_id}` every 5 seconds. Default timeout 600s. Terminal statuses: `Completed`, `Failed`, `Cancelled`.
 - **Create is LRO**: Returns 202, requires polling.
@@ -2295,6 +2297,7 @@ Git commands are run with CWD set to source directory. Returns `None` entirely i
 - **Added to DEPLOY_ORDER**: Positioned after visualization items.
 - **`format` field and part path renamed (July 2026 spec update)**: `OrgAppPublicDefinition.format` is no longer a constrained enum (`OrgAppV1` value + `x-ms-enum` removed) — it's now a free-form string. The create/get/update examples also changed the part path from `OrgAppV1.json` to `definition.json`. No fabio code change needed: `org_app.rs` already builds `update-definition` requests with `path: "definition.json"` and never hardcoded a `format` field.
 - **Service principal / managed identity support added (July 2026 spec update)**: All OrgApp endpoints (list, create, get, update, delete, getDefinition, updateDefinition) now document `Service principal and Managed identities` support as `Yes` (previously `No`, user-only). No fabio code change needed — fabio's auth layer already supports service-principal tokens uniformly for every command; this was purely a permissions/documentation update on the Fabric side.
+- **Item responses no longer expose `properties.oneLakeRootPath` (Dec 2026 spec)**: the OrgApp-specific response properties schema was removed. Fabio renders raw item JSON and did not depend on the removed field.
 
 ## OrgAppAudience API Behaviors Discovered
 - **Item type**: `OrgAppAudience` (audience targeting for Organizational Apps).
@@ -2305,6 +2308,7 @@ Git commands are run with CWD set to source directory. Returns `None` entirely i
 - **Added to DEPLOY_ORDER**: Positioned after OrgApp (dependent item).
 - **`format` field and part path renamed (July 2026 spec update)**: Same change as `OrgApp` — `OrgAppAudiencePublicDefinition.format` (previously the `OrgAppAudienceV1` enum) is now a free-form string, and the `CreateOrgAppAudience` example changed the part path from `OrgAppAudienceV1.json` to `definition.json` (the `"format": "OrgAppAudienceV1"` field was also dropped). No fabio code change needed: `org_app_audience.rs` never sets a `format` field and already uses `definition.json` as the part path.
 - **Service principal / managed identity support added (July 2026 spec update)**: All OrgAppAudience endpoints (list, create, get, update, delete, getDefinition, updateDefinition) now document `Service principal and Managed identities` support as `Yes` (previously `No`, user-only). No fabio code change needed — same rationale as OrgApp above.
+- **Item responses no longer expose `properties.oneLakeRootPath` (Dec 2026 spec)**: the audience-specific response properties schema was removed. Fabio's raw JSON rendering remains compatible and has no field-specific projection to update.
 
 ## Copy Job Reset API Behaviors Discovered
 - **Reset endpoint**: `POST /workspaces/{ws}/copyJobs/{id}/resetCopyJob` resets copy job entities to allow re-copying.
@@ -3333,6 +3337,12 @@ implemented or confirmed to require no code change.
   Get Operation Result now document both unified Long-Running Operations and endpoint limits of
   **500 calls/min**. This changes no HTTP contract: fabio's existing `Retry-After` handling, bounded
   concurrency, list/bulk preference, and 2-second LRO polling already respect the operational model.
+- **Item API throttling coverage expanded (spec commit `19f88ba`, Dec 2026)**: 379 operations across
+  59 item swagger files now explicitly carry the same Platform quotas: list/show reads use the
+  500 calls/min endpoint limit, while creates, updates, deletes, and definition operations use
+  200 calls/min. This is documentation-only and requires no new request fields or endpoints; fabio's
+  bounded retry/concurrency behavior and throttling best-practice already implement the client-side
+  response.
 - **`GitConnectionType` (`Full`/`Selective`) read-only field on `GitSyncDetails`**: New enum field
   `gitConnectionType` was added to the Git connection status shape returned by
   `GET /workspaces/{workspaceId}/git/connection`. `fabio git connect show` (`connection_show()` in
